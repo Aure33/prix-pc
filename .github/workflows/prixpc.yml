@@ -1,0 +1,60 @@
+name: prix-pc
+
+on:
+  schedule:
+    # 06:17 UTC = 8 h 17 l'été, 7 h 17 l'hiver à Paris
+    # (minute 17 et non 0 : GitHub retarde ou saute les cron pile sur l'heure)
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prix-pc
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # La base SQLite vit sur la branche `data` (un seul commit, réécrit à chaque run)
+      - name: Restaurer la base
+        run: |
+          mkdir -p data
+          if git fetch --depth=1 origin data; then
+            git show FETCH_HEAD:prixpc.db > data/prixpc.db || rm -f data/prixpc.db
+          fi
+
+      - name: Relever les prix et envoyer le récap
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+        run: python -m prixpc.main
+
+      - name: Sauvegarder la base
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f data/prixpc.db ] || exit 0
+          tmp=$(mktemp -d)
+          cp data/prixpc.db "$tmp/"
+          cd "$tmp"
+          git init -q -b data
+          git config user.name "prix-pc"
+          git config user.email "actions@users.noreply.github.com"
+          git add prixpc.db
+          git commit -qm "db $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:data

@@ -1,0 +1,136 @@
+# Config suivie : PC gamer 1440p haute fréquence, tour seule.
+# Chaque poste contient des produits équivalents ; chaque produit, des fiches chez différents marchands.
+# Le prix d'un poste = l'offre en stock la moins chère, tous produits confondus.
+# Pour trouver des URL : python -m prixpc.main --search "requête" --must "mot"
+
+budget: 2000
+
+# variation notable d'un jour à l'autre : ≥ eur €, ou ≥ pct % avec au moins min_eur €
+notable:
+  eur: 20
+  pct: 5
+  min_eur: 5
+
+build:
+  - slot: CPU
+    products:
+      - name: Ryzen 7 9800X3D
+        offers:
+          - https://www.alternate.fr/AMD/Ryzen-7-9800X3D-socket-AM5-processeur/html/product/100093605
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20025379.html
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20026731.html  # tray
+          - https://www.rueducommerce.fr/p/m26099868907.html
+          - https://www.ldlc.com/fiche/PB00664304.html
+
+  - slot: GPU
+    products:
+      - name: Radeon RX 9070 XT 16 Go
+        offers:
+          - https://www.alternate.fr/SAPPHIRE/Radeon-RX-9070-XT-Pulse-Carte-graphique/html/product/100108015
+          - https://www.alternate.fr/XFX/Radeon-RX-9070-XT-Swift-Carte-graphique/html/product/100117826
+          - https://www.alternate.fr/PowerColor/Radeon-RX-9070-XT-Reaper-16GB-Carte-graphique/html/product/100130334
+          - https://www.alternate.fr/PowerColor/Radeon-RX-9070-XT-Hellhound-16GB-OC-Carte-graphique/html/product/100108858
+          - https://www.rueducommerce.fr/p/m25048605646.html  # XFX Swift
+          - https://www.rueducommerce.fr/p/m25048605661.html  # XFX Mercury
+          - https://www.ldlc.com/fiche/PB00715126.html  # ASRock Challenger
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20026999.html  # Gigabyte Gaming OC
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20026717.html  # ASUS Prime
+      - name: GeForce RTX 5070 Ti 16 Go
+        offers:
+          - https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-OC-Carte-graphique/html/product/100115968
+          - https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-Carte-graphique/html/product/100179130
+          - https://www.alternate.fr/MSI/GeForce-RTX-5070-Ti-16G-VENTUS-3X-OC-Carte-graphique/html/product/100111973
+          - https://www.alternate.fr/Gainward/GeForce-RTX-5070-Ti-Phoenix-S-Carte-graphique/html/product/100128966
+          - https://www.rueducommerce.fr/p/m26099899805.html  # PNY
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20027035.html  # MSI Ventus
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20027239.html  # Gigabyte Windforce
+          - https://www.ldlc.com/fiche/PB00666540.html  # MSI Ventus
+
+  - slot: RAM
+    products:
+      - name: 32 Go (2×16) DDR5-6000 CL30-36
+        offers:
+          - https://www.rueducommerce.fr/p/m24072752543.html  # Goodram IRDM CL30
+          - https://www.rueducommerce.fr/p/m24085896472.html  # Kingston Fury Beast EXPO CL30
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wme_ddr5_puis_ref_est_in20032009.html  # Textorm CL36
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wme_ddr5_puis_ref_est_in20014734.html  # G.Skill Flare X5 CL36
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wme_ddr5_puis_ref_est_in20024487.html  # Kingston Fury Beast RGB CL30
+          - https://www.alternate.fr/ADATA/32-Go-DDR5-6000-2x-16-Go-mémoire-vive/html/product/1886329
+
+  - slot: Carte mère
+    products:
+      - name: B850 ATX Wi-Fi
+        offers:
+          - https://www.alternate.fr/GIGABYTE/B850-EAGLE-WIFI6E-carte-mère-socket-AM5/html/product/100102562
+          - https://www.alternate.fr/MSI/B850-GAMING-PLUS-WIFI-carte-mère-socket-AM5/html/product/100102390
+          - https://www.alternate.fr/GIGABYTE/B850-AORUS-ELITE-WIFI7-carte-mère-socket-AM5/html/product/100102552
+          - https://www.alternate.fr/ASRock/B850-Steel-Legend-WiFi-carte-mère-socket-AM5/html/product/100110378
+          - https://www.rueducommerce.fr/p/m26099872029.html  # Gigabyte Eagle WiFi6E
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_cm_am5_puis_ref_est_in20026403.html  # Gigabyte Eagle WiFi6E
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_cm_am5_puis_ref_est_in20026480.html  # MSI Gaming Plus WiFi
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_cm_am5_puis_ref_est_in20026400.html  # Gigabyte Aorus Elite WiFi7
+          - https://www.ldlc.com/fiche/PB00659177.html  # MSI Gaming Plus WiFi
+
+  - slot: SSD
+    products:
+      - name: NVMe PCIe 4.0 2 To
+        offers:
+          - https://www.rueducommerce.fr/p/m26029462489.html  # WD_Black SN7100
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ssd_puis_ref_est_in20026652.html  # Crucial P310
+          - https://www.ldlc.com/fiche/PB00662805.html  # Crucial P310
+          - https://www.alternate.fr/Kingston/NV3-2-To-SSD/html/product/100070711
+          - https://www.rueducommerce.fr/p/m24086626682.html  # Kingston NV3
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ssd_puis_ref_est_in20024271.html  # Kingston NV3
+          - https://www.ldlc.com/fiche/PB00630082.html  # Kingston NV3
+
+  - slot: Boîtier
+    products:
+      - name: Moyen tour airflow
+        offers:
+          - https://www.alternate.fr/NZXT/H5-Flow-v2-boîtier-midi-tower/html/product/100069460
+          - https://www.alternate.fr/Fractal-Design/Pop-2-Air-boîtier-midi-tower/html/product/100154389
+          - https://www.rueducommerce.fr/p/m24117899216.html  # NZXT H5 Flow blanc
+          - https://www.ldlc.com/fiche/PB00650334.html  # NZXT H5 Flow blanc
+          - https://www.ldlc.com/fiche/PB00607378.html  # Phanteks XT Pro Ultra
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_boi_sa_puis_ref_est_in20022323.html  # Phanteks XT Pro Ultra
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_boi_sa_puis_ref_est_in20030132.html  # Fractal Pop 2 Air
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_boi_sa_puis_ref_est_in20015818.html  # Lian Li Lancool 216
+
+  - slot: Ventirad
+    products:
+      - name: Tour 120 mm double ventilateur
+        offers:
+          - https://www.alternate.fr/Arctic/Freezer-36-CO-Refroidisseur-CPU/html/product/100060190
+          - https://www.alternate.fr/Arctic/Freezer-36-Refroidisseur-CPU/html/product/100059506
+          - https://www.ldlc.com/fiche/PB00606846.html  # Arctic Freezer 36
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ven_puis_ref_est_in20022614.html  # Arctic Freezer 36
+          - https://www.ldlc.com/fiche/PB00729528.html  # Thermalright Peerless Assassin 120 Vision
+
+  - slot: Alimentation
+    products:
+      - name: 850 W 80+ Gold ATX 3.x
+        offers:
+          - https://www.alternate.fr/Corsair/RM850e-2024-alimentation-modulaire-850-watt/html/product/100098365
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ali_puis_ref_est_in20019375.html  # MSI A850GL
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ali_puis_ref_est_in20026414.html  # Corsair RM850e
+          - https://www.ldlc.com/fiche/PB00562324.html  # MSI A850GL
+          - https://www.ldlc.com/fiche/PB00663406.html  # Corsair RM850e
+          - https://www.rueducommerce.fr/p/m25028355771.html  # MSI A850GL II
+
+# PC montés de config proche, hors total : pour comparer avec la config en pièces
+reference:
+  - name: Sedatech 9800X3D · RX 9070 XT · 32 Go · 2 To
+    offers:
+      - https://www.rueducommerce.fr/p/m26099904598.html
+  - name: VIST 9800X3D · RTX 5070 Ti · 32 Go · 2 To · Windows 11
+    offers:
+      - https://www.rueducommerce.fr/p/m26039478326.html
+
+deals:
+  hours: 26
+  feeds: [processeurs, cartes-graphiques, ram, cartes-meres, ssd, alimentation-pc, boitiers-pc, pc-gaming]
+  keywords: ["9800X3D", "9850X3D", "9070 XT", "5070 Ti", "DDR5", "B850", "X870", "RM850e", "A850GL",
+             "SN7100", "P310", "NV3", "H5 Flow", "Pop 2 Air", "XT Pro", "Freezer 36", "Peerless Assassin"]
+  # PC portables (taille d'écran en pouces), NAS, mini PC : hors sujet même s'ils citent la DDR5
+  exclude: ["portable", "laptop", "SO-DIMM", "SODIMM", "reconditionné", "occasion", "NAS", "Mini PC",
+            '14"', '15"', '16"', '17"', '18"']
