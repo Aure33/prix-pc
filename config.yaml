@@ -1,4 +1,5 @@
-# PC gamer 1440p haute fréquence, tour seule : 3 configs comparées chaque jour à 8 h et 18 h.
+# PC gamer, tour seule : 3 configs comparées chaque jour à 8 h et 18 h.
+# Objectif : 120 fps minimum dans les jeux, pour ~2 000 €.
 #
 # parts   : chaque pièce suivie, relevée une seule fois même si plusieurs configs la partagent.
 #           Une pièce contient des produits équivalents ; chaque produit, des fiches (offres)
@@ -170,17 +171,19 @@ parts:
       - {q: "RM850e", must: ["RM850e"]}
       - {q: "A850GL", must: ["A850GL"]}
 
-  # --- pièces propres à la config 2 000 € ---
-  cpu_budget:
+  # --- pièces propres à la config 120 fps ---
+  cpu_x3d:
     slot: CPU
+    # le cache 3D des X3D tient les fps minimum (1 % low) là où un 7500F décroche, surtout en 1080p
     products:
-      - name: Ryzen 5 7500F
+      - name: Ryzen 7 7800X3D
         offers:
-          - https://www.alternate.fr/AMD/Ryzen-5-7500F-socket-AM5-processeur/html/product/100028464
-          - https://www.rueducommerce.fr/p/m25048690210.html
-          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20020102.html  # bulk
-          - https://www.ldlc.com/fiche/PB00575280.html
-    dealabs: {q: "7500F", must: ["7500F"]}
+          - https://www.alternate.fr/AMD/Ryzen-7-7800X3D-4-2-GHz-5-0-GHz-Turbo-Boost-socket-AM5-processeur/html/product/1898273
+          - https://www.alternate.fr/AMD/Ryzen-7-7800X3D-4-2-GHz-5-0-GHz-Turbo-Boost-socket-AM5-processeur/html/product/1898270
+          - https://www.rueducommerce.fr/p/m25078902320.html
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20016948.html
+          - https://www.ldlc.com/fiche/PB00557875.html
+    dealabs: {q: "7800X3D", must: ["7800X3D"]}
 
   gpu_budget:
     slot: GPU
@@ -221,9 +224,10 @@ builds:
   - name: GeForce
     title: GeForce · RTX 5070 Ti
     parts: [cpu, gpu_geforce, ram, mobo, ssd_2to, case, cooler, psu]
-  - name: 2 000 €
-    title: 2 000 € · 7500F + RX 9070/RTX 5070
-    parts: [cpu_budget, gpu_budget, ram, mobo, ssd_1to, case, cooler, psu]
+  # objectif : 120 fps minimum en 1080p (ou 1440p avec upscaling FSR/DLSS), budget 2 000 €
+  - name: 120 fps
+    title: 120 fps · 7800X3D + RX 9070/RTX 5070
+    parts: [cpu_x3d, gpu_budget, ram, mobo, ssd_1to, case, cooler, psu]
 
 # PC montés de config proche, hors total : comparés à la config indiquée par « build »
 reference:

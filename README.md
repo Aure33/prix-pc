@@ -1,15 +1,19 @@
 # prix-pc
 
-Le script suit le prix de trois configs de PC gamer (1440p haute fréquence, tour seule) chez LDLC, TopAchat, Alternate et Rue du Commerce, ainsi que sur Dealabs. Il poste un récap sur Discord tous les jours à **8 h** et à **18 h**, heure de Paris.
+Le script suit le prix de trois configs de PC gamer (tour seule, objectif 120 fps minimum pour environ 2 000 €) chez LDLC, TopAchat, Alternate et Rue du Commerce, ainsi que sur Dealabs. Il poste un récap sur Discord tous les jours à **8 h** et à **18 h**, heure de Paris.
 
 ## Les trois configs
 | Config | Processeur | Carte graphique | Le reste |
 |---|---|---|---|
 | **Radeon** | Ryzen 7 9800X3D | RX 9070 XT 16 Go | Partagé : RAM 32 Go DDR5, carte mère B850 Wi-Fi, SSD 2 To, boîtier, ventirad, alimentation 850 W |
 | **GeForce** | Ryzen 7 9800X3D | RTX 5070 Ti 16 Go | Comme la Radeon |
-| **2 000 €** | Ryzen 5 7500F | RX 9070 16 Go ou RTX 5070 12 Go, la moins chère | Comme la Radeon, mais avec un SSD de 1 To |
+| **120 fps** | Ryzen 7 7800X3D | RX 9070 16 Go ou RTX 5070 12 Go, la moins chère | Comme la Radeon, mais avec un SSD de 1 To |
 
 Les pièces partagées ne sont relevées qu'une fois.
+
+**La config 120 fps vise 120 fps en 1080p**, ou en 1440p avec l'upscaling (FSR / DLSS). Les configs Radeon et GeForce visent le 1440p en natif.
+
+Le processeur X3D compte autant que la carte graphique pour tenir les fps **minimum**. Son cache 3D évite les chutes dans les jeux gourmands en processeur, là où un Ryzen 5 7500F décroche.
 
 ## Compatibilité : ce qui va avec quoi
 - **Le processeur fixe la plateforme.** Les Ryzen 7000 et 9000 (9800X3D, 7500F…) utilisent le socket **AM5**. Il leur faut une carte mère AM5 (B650, B850, X670, X870) et de la **DDR5**. Pas de DDR4, et pas de carte mère Intel.
