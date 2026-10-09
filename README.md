@@ -1,50 +1,81 @@
 # prix-pc
 
-Chaque matin, le script relève le prix des composants de la config PC décrite dans `config.yaml` chez LDLC, TopAchat, Alternate et Rue du Commerce. Il garde l'historique et poste un récap sur Discord.
+Le script suit le prix de trois configs de PC gamer (1440p haute fréquence, tour seule) chez LDLC, TopAchat, Alternate et Rue du Commerce, ainsi que sur Dealabs. Il poste un récap sur Discord tous les jours à **8 h** et à **18 h**, heure de Paris.
+
+## Les trois configs
+| Config | Processeur | Carte graphique | Le reste |
+|---|---|---|---|
+| **Radeon** | Ryzen 7 9800X3D | RX 9070 XT 16 Go | Partagé : RAM 32 Go DDR5, carte mère B850 Wi-Fi, SSD 2 To, boîtier, ventirad, alimentation 850 W |
+| **GeForce** | Ryzen 7 9800X3D | RTX 5070 Ti 16 Go | Comme la Radeon |
+| **2 000 €** | Ryzen 5 7500F | RX 9070 16 Go ou RTX 5070 12 Go, la moins chère | Comme la Radeon, mais avec un SSD de 1 To |
+
+Les pièces partagées ne sont relevées qu'une fois.
+
+## Compatibilité : ce qui va avec quoi
+- **Le processeur fixe la plateforme.** Les Ryzen 7000 et 9000 (9800X3D, 7500F…) utilisent le socket **AM5**. Il leur faut une carte mère AM5 (B650, B850, X670, X870) et de la **DDR5**. Pas de DDR4, et pas de carte mère Intel.
+- **La carte graphique est indépendante du processeur.** Une Radeon (AMD) ou une GeForce (Nvidia) fonctionne avec n'importe quel processeur, car le port PCIe est standard. Les configs Radeon et GeForce ne diffèrent donc que par la carte graphique.
+- **Pour la RAM**, il faut un kit de **2 barrettes** (2 × 16 Go) pour le double canal, idéalement en DDR5-6000 avec un profil EXPO (le XMP marche aussi en général).
+- **Pour l'alimentation**, 850 W suffisent pour toutes ces cartes (300 W environ pour une 9070 XT ou une 5070 Ti). Les modèles suivis (RM850e, A850GL) ont le connecteur 12V-2x6 des cartes récentes et des PCIe 8 broches.
+- **Pour le boîtier**, il faut vérifier la longueur maximale de carte graphique et la hauteur maximale du ventirad. Les boîtiers suivis acceptent des cartes de plus de 360 mm et des ventirads d'au moins 165 mm. Le Freezer 36 mesure 159 mm.
+- **Pour ajouter un composant**, vérifie ces points sur sa fiche.
 
 ## Ce que contient le récap
-- **Total de la config** : la somme du meilleur prix de chaque poste, comparée au budget. Il est accompagné des variations sur la veille, 7 jours et 30 jours, du plus bas suivi et d'une sparkline sur 30 jours.
-- **Une ligne par poste** : le produit le moins cher du jour, le marchand (avec un lien), la variation sur la veille et le plus bas suivi.
-- **Signaux** :
-  - les baisses et les hausses notables (≥ 20 €, ou ≥ 5 % avec au moins 5 €) ;
-  - les nouveaux plus bas ;
-  - les produits en rupture partout.
-- **Repère** : l'écart du total à son plus bas sur 30 jours, à partir de 7 jours d'historique. C'est un constat, pas une prédiction.
-- **PC montés équivalents** : leur prix, pour comparer avec la config en pièces.
-- **Bons plans Dealabs** des dernières 24 h qui citent un composant suivi.
-- **Pied de message** : le nombre de fiches lues et les échecs par marchand. Si un marchand échoue tous les jours, il a changé son site ou bloque le script.
+- **En-tête** : une ligne par config, avec un indicateur de couleur (🟢 sous le budget, 🟠 jusqu'à 10 % au-dessus, 🔴 au-delà), le total, l'écart au budget, la variation sur la veille (et depuis ce matin à 18 h) et le plus bas suivi.
+- **Conseils d'achat**, pièce par pièce. Ce sont des constats, pas des prédictions :
+  - 🟢 **Achat conseillé** : au plus bas depuis au moins 14 jours **et** au moins 5 % sous la moyenne des 30 derniers jours, **ou** un deal Dealabs actif au moins 5 % moins cher que nos marchands.
+  - 🟡 **Bon prix** : au plus bas depuis au moins 7 jours, ou au moins 3 % sous la moyenne sur 30 jours.
+  - 🔴 **Plutôt attendre** : au moins 5 % au-dessus du plus bas des 30 derniers jours.
+  - Il faut 7 jours de relevés avant que les conseils basés sur l'historique apparaissent. Les deals Dealabs comptent dès le premier jour.
+- **Une case par pièce** : le meilleur prix en stock, le marchand avec un lien, le modèle exact et les variations. On y trouve aussi le **plus bas vu sur Dealabs en 90 jours**, qui sert de repère avant que notre propre historique existe.
+- **Mouvements** : les baisses et hausses notables, et les ruptures.
+- **Dealabs** : les autres deals actifs moins chers et les nouveaux deals. Dealabs couvre aussi Amazon, Cdiscount et la Fnac, que le script ne peut pas lire directement.
+- **PC montés équivalents**, comparés à la config en pièces.
+- **Graphique** des totaux et de chaque pièce sur 30 jours, à partir de 2 jours d'historique.
+- **Pied de message** : les fiches lues, les échecs, et les fiches à remplacer (en erreur 3 passages de suite).
+
+### La mention Discord
+Quand une pièce passe en 🟢, le bot mentionne le propriétaire du serveur, ou l'ID du secret `DISCORD_MENTION_ID` s'il est défini. Il ne mentionne pas deux fois la même pièce en moins de 72 h, sauf si le prix a encore baissé d'au moins 2 %.
 
 ## Comment le prix est choisi
-Un **poste** (CPU, GPU, etc.) contient des **produits équivalents**, par exemple une RTX 5070 Ti et une RX 9070 XT. Chaque produit a plusieurs **offres**, c'est-à-dire des URL de fiches chez différents marchands, éventuellement pour plusieurs modèles de la même puce.
+Une **pièce** contient des **produits équivalents**, et chaque produit plusieurs **offres** : des URL de fiches chez différents marchands, éventuellement pour plusieurs modèles de la même puce. Le prix d'une pièce est celui de l'offre la moins chère **en stock**. Une offre en rupture est ignorée tant qu'une autre est disponible.
 
-Le prix d'un poste est celui de l'offre la moins chère **en stock**. Une offre en rupture est ignorée tant qu'une autre est disponible.
+La structure se règle dans `config.yaml` : `parts` (les pièces), `builds` (les configs), `advice` (les seuils des conseils), `deals` (les filtres Dealabs) et `reference` (les PC montés).
 
 ## Usage local
 ```bash
 pip install -r requirements.txt
-python -m prixpc.main --dry-run                       # relève et affiche le récap, sans rien envoyer ni enregistrer
+python -m prixpc.main --moment matin --dry-run    # relève et affiche, sans envoyer ni enregistrer (graphique dans data/prix.png)
 python -m prixpc.main --check "https://www.ldlc.com/fiche/PB00664304.html"   # teste une fiche
-python -m prixpc.main --search "RX 9070 XT" --must "9070 XT"                 # cherche chez les 5 marchands
-python -m prixpc.main --search "PC Gamer 9800X3D" --no-filter                # garde les PC complets
+python -m prixpc.main --search "RX 9070 XT" --must "9070 XT"                 # cherche chez les marchands
 python -m unittest discover -s tests -t .
 ```
-Pour ajouter ou remplacer un composant, lance `--search`, copie les URL voulues dans `config.yaml`, puis vérifie avec `--dry-run`.
+Pour ajouter un composant :
+1. Lance `--search`. Fais **une recherche à la fois** : les rafales font bloquer l'IP.
+2. Copie les URL dans `config.yaml`.
+3. Vérifie le résultat avec `--dry-run`.
 
-## Mise en ligne (GitHub Actions)
-Le workflow `.github/workflows/prixpc.yml` tourne tous les jours à 06:17 UTC, soit 8 h 17 l'été et 7 h 17 l'hiver. Il se lance aussi à la main : onglet *Actions*, puis *prix-pc*, puis *Run workflow*.
+## GitHub Actions
+- **Déclenchements** : le workflow `.github/workflows/prixpc.yml` tourne à 6 h 05 et 7 h 05 UTC, puis à 16 h 05 et 17 h 05 UTC. Celui qui tombe à 8 h ou 18 h heure de Paris envoie le récap. L'autre s'arrête aussitôt, avant même d'installer les dépendances. Le cas est le même été comme hiver.
+- **Lancement manuel** : *Actions* → *prix-pc* → *Run workflow*. On choisit alors :
+  - le créneau ;
+  - `force`, pour refaire un créneau déjà envoyé ;
+  - `mention`, à décocher pour un test.
 
 Secrets du repo :
 
 | Secret | Contenu |
 |---|---|
 | `DISCORD_BOT_TOKEN` + `DISCORD_CHANNEL_ID` | Le token du bot et l'ID du salon. On peut mettre `DISCORD_WEBHOOK_URL` à la place. |
+| `DISCORD_MENTION_ID` | Facultatif : l'ID Discord à mentionner. Par défaut, c'est le propriétaire du serveur. |
 
-La base SQLite est conservée sur la branche `data` et réécrite à chaque run. Un deuxième run le même jour remplace le relevé du jour au lieu de le doubler.
+La base SQLite (un relevé par passage, et l'historique des mentions) est conservée sur la branche `data`.
 
-En local, les mêmes variables se mettent dans un fichier `.env` à la racine, ignoré par git.
+En local, les mêmes variables se mettent dans `.env`, ignoré par git.
 
 ## Sources écartées
-- Materiel.net affiche les mêmes prix que LDLC, puisque c'est le même groupe, et bloque l'IP au bout de quelques dizaines de requêtes. `--search` l'interroge encore, mais il n'est plus suivi chaque jour.
-- Amazon.fr, Idealo, Fnac et PCComponentes bloquent les requêtes automatiques.
-- LeDénicheur protège ses pages par un défi Cloudflare.
+- Materiel.net affiche les mêmes prix que LDLC (même groupe) et bloque l'IP au bout de quelques dizaines de requêtes. `--search` l'interroge encore.
+- Amazon.fr, Idealo, Fnac et PCComponentes bloquent les requêtes automatiques. Dealabs les couvre en partie.
+- LeDénicheur est protégé par un défi Cloudflare.
 - PCPartPicker charge ses prix en JavaScript et interdit le scraping.
+
+Prix de lancement, pour mémoire : RX 9070 XT ≈ 699 €, RTX 5070 Ti ≥ 879 €, Ryzen 7 9800X3D 479 $.

@@ -2,10 +2,26 @@ name: prix-pc
 
 on:
   schedule:
-    # 06:17 UTC = 8 h 17 l'été, 7 h 17 l'hiver à Paris
-    # (minute 17 et non 0 : GitHub retarde ou saute les cron pile sur l'heure)
-    - cron: "17 6 * * *"
+    # Récaps à 8 h et 18 h heure de Paris. GitHub ne connaît que l'UTC : on tire à 6 h et 7 h UTC
+    # (puis 16 h et 17 h) ; le premier tir qui tombe dans le créneau fait le travail, l'autre
+    # voit que c'est fait (ou hors créneau) et s'arrête. Minute 5 : GitHub retarde les tirs pile sur l'heure.
+    - cron: "5 6,7 * * *"
+    - cron: "5 16,17 * * *"
   workflow_dispatch:
+    inputs:
+      moment:
+        description: "Créneau (auto = selon l'heure de Paris)"
+        type: choice
+        options: [auto, matin, soir]
+        default: auto
+      force:
+        description: "Refaire le créneau même s'il a déjà été envoyé aujourd'hui"
+        type: boolean
+        default: false
+      mention:
+        description: "Mentionner sur Discord si un composant passe en 🟢"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -17,16 +33,13 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-
-      - run: pip install -r requirements.txt
 
       # La base SQLite vit sur la branche `data` (un seul commit, réécrit à chaque run)
       - name: Restaurer la base
@@ -36,15 +49,26 @@ jobs:
             git show FETCH_HEAD:prixpc.db > data/prixpc.db || rm -f data/prixpc.db
           fi
 
+      # stdlib seule : décide avant d'installer quoi que ce soit
+      - name: Créneau
+        id: slot
+        run: python -m prixpc.slot --db data/prixpc.db --moment "${{ inputs.moment || 'auto' }}" ${{ inputs.force && '--force' || '' }}
+
+      - name: Installer les dépendances
+        if: steps.slot.outputs.run == 'true'
+        run: pip install -r requirements.txt
+
       - name: Relever les prix et envoyer le récap
+        if: steps.slot.outputs.run == 'true'
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
-        run: python -m prixpc.main
+          DISCORD_MENTION_ID: ${{ secrets.DISCORD_MENTION_ID }}
+        run: python -m prixpc.main --moment "${{ steps.slot.outputs.moment }}" --force ${{ inputs.mention == false && '--no-mention' || '' }}
 
       - name: Sauvegarder la base
-        if: always()
+        if: always() && steps.slot.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

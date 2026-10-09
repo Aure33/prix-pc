@@ -1,8 +1,8 @@
-"""Construction et envoi du récap Discord quotidien."""
+"""Construction et envoi du récap Discord (8 h et 18 h)."""
 import json
 import os
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from prixpc import http
 
@@ -10,7 +10,8 @@ JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
         "septembre", "octobre", "novembre", "décembre"]
 GREEN, ORANGE, RED = 0x2ECC71, 0xF1C40F, 0xE74C3C
-EMBED_MAX = 5900  # Discord refuse au-delà de 6000 caractères par embed
+EMBED_MAX = 5900  # Discord refuse au-delà de 6000 caractères par message
+CHART_NAME = "prix.png"
 
 
 def eur(v, decimals=False):
@@ -35,34 +36,18 @@ def signed(d, ref=None):
     return s
 
 
+def pct(v):
+    return f"{v:.0f}" if abs(v) >= 10 else f"{v:.1f}".replace(".", ",")
+
+
 def _short_day(day):
     d = date.fromisoformat(day)
     return f"{d.day:02d}/{d.month:02d}"
 
 
-def _title(day):
+def _title(day, moment):
     d = date.fromisoformat(day)
-    return f"Récap prix PC · {JOURS[d.weekday()]} {d.day} {MOIS[d.month - 1]}"
-
-
-def _header(rep):
-    t, budget = rep["total"], rep["budget"]
-    if t["now"] is None:
-        return "**Total config : incomplet** (un poste n'a aucun prix lisible, voir plus bas)"
-    gap = t["now"] - budget
-    lines = [f"**Total config : {eur(t['now'])}** · budget {eur(budget)} → "
-             + (f"**{eur(-gap)} de marge**" if gap <= 0 else f"**+{eur(gap)}** au-dessus")]
-    if rep["history_days"] <= 1:
-        lines.append("Premier relevé : l'historique se construit, les variations arrivent dès demain.")
-        return "\n".join(lines)
-    lines.append(f"Hier {signed(t['d1'], t['prev'])} · 7 j {signed(t['d7'])} · 30 j {signed(t['d30'])}")
-    if t["new_low"]:
-        lines.append(f"🏆 **Nouveau plus bas suivi** (le précédent : {eur(t['low'])} le {_short_day(t['low_day'])})")
-    elif t["low"] is not None:
-        lines.append(f"Plus bas suivi : {eur(t['low'])} le {_short_day(t['low_day'])}")
-    if rep["spark"]:
-        lines.append(f"`{rep['spark']}` ({min(rep['history_days'], 30)} j)")
-    return "\n".join(lines)
+    return f"Récap prix PC · {JOURS[d.weekday()]} {d.day} {MOIS[d.month - 1]} · {'8 h' if moment == 'matin' else '18 h'}"
 
 
 def _model(name, url=""):
@@ -78,94 +63,168 @@ def _model(name, url=""):
     return name[:80]
 
 
-def _slot_field(s):
-    b, t = s["best"], s["trend"]
-    if b is None:
-        value = (f"Aucune fiche lisible aujourd'hui · dernier prix connu {eur(t['now'])}" if s["stale"]
-                 else "Aucune fiche lisible aujourd'hui")
-        return {"name": s["slot"], "value": value}
-    parts = [f"**{eur(b['price'], True)}** chez [{b['merchant']}]({b['url']})"]
-    if b["rupture"]:
-        parts[0] += " ⚠️ rupture partout"
-    if b.get("name"):
-        parts[0] += f"\n{_model(b['name'], b['url'])}"
-    if t["d1"] is not None:
-        parts.append(f"hier {signed(t['d1'])}")
-    if t["low"] is not None:
-        parts.append("🏆 plus bas suivi" if t["new_low"] else f"plus bas {eur(t['low'], True)}")
-    value = " · ".join(parts)
-    if s["switched_from"]:
-        value += f"\n↔ passe devant {s['switched_from']}"
-    return {"name": f"{s['slot']} · {b['product']}"[:256], "value": value[:1024]}
+def _dot(total, budget):
+    if total is None:
+        return "⚪"
+    return "🟢" if total <= budget else "🟠" if total <= budget * 1.1 else "🔴"
 
 
-def _signals(rep):
+def _who(part, n_builds):
+    return "toutes les configs" if len(part["builds"]) == n_builds else ", ".join(part["builds"])
+
+
+def _header(rep):
     lines = []
-    for s in rep["slots"]:
-        t, b = s["trend"], s["best"]
-        if s["notable"] and b:
+    for b in rep["builds"]:
+        t = b["trend"]
+        if t["now"] is None:
+            lines.append(f"⚪ **{b['title']}** : incomplet (une pièce sans prix lisible)")
+            continue
+        gap = t["now"] - b["budget"]
+        line = (f"{_dot(t['now'], b['budget'])} **{b['title']}** · **{eur(t['now'])}** · "
+                + (f"{eur(-gap)} de marge" if gap <= 0 else f"+{eur(gap)} vs budget"))
+        if rep["history_days"] > 1:
+            line += f" · hier {signed(t['d1'])}"
+            if t["new_low"]:
+                line += " · 🏆 plus bas suivi"
+            elif t["low"] is not None:
+                line += f" · plus bas {eur(t['low'])}"
+        if b["since_morning"] is not None:
+            line += f" · ce matin {signed(b['since_morning'])}"
+        lines.append(line)
+    if rep["history_days"] < 7:
+        first = date.fromisoformat(rep["today"]) + timedelta(days=7 - rep["history_days"])
+        lines.append(f"\nHistorique en construction (jour {rep['history_days']}/7) : les conseils basés sur "
+                     f"nos relevés démarrent le {first.day:02d}/{first.month:02d}. Dealabs donne déjà un repère.")
+    return "\n".join(lines)
+
+
+def _advice_lines(rep):
+    order = {"buy": 0, "good": 1, "wait": 2}
+    n = len(rep["builds"])
+    lines = []
+    parts = sorted(rep["parts"].values(), key=lambda p: order.get(p["advice"].get("level"), 9))
+    for p in parts:
+        a, b = p["advice"], p["best"]
+        level = a.get("level")
+        if level is None:
+            continue
+        name = f"**{p['slot']}** {p['label']}"
+        if a.get("deal") and level == "buy":
+            d = a["deal"]
+            lines.append(f"🟢 {name} : deal Dealabs [{eur(d['price'], True)} chez {d['merchant'] or '?'}]({d['url']}) "
+                         f"(−{pct((a['now'] - d['price']) / a['now'] * 100)} % vs {eur(a['now'])} chez nos marchands)"
+                         f" · {_who(p, n)}")
+            continue
+        where = f" chez [{b['merchant']}]({b['url']})" if b else ""
+        if level in ("buy", "good"):
+            since = ("plus bas depuis le début du suivi" if a["since_start"]
+                     else f"plus bas depuis {a['days']} j")
+            extra = (f", −{pct(a['below_avg'])} % vs moyenne 30 j" if (a.get("below_avg") or 0) >= 1 else "")
+            icon = "🟢" if level == "buy" else "🟡"
+            lines.append(f"{icon} {name} : {eur(a['now'], True)}{where} — {since}{extra} · {_who(p, n)}")
+        else:
+            lines.append(f"🔴 {name} : {eur(a['now'], True)} — +{pct(a['above_low'])} % au-dessus de son "
+                         f"plus bas 30 j ({eur(a['low30'], True)}), mieux vaut attendre")
+    if not lines:
+        enough = any(p["advice"].get("enough") for p in rep["parts"].values())
+        lines.append("Rien de remarquable : les prix sont dans leur moyenne." if enough
+                     else "Pas encore de signal (historique trop court, aucun deal Dealabs moins cher).")
+    return lines
+
+
+def _part_field(p, moment):
+    b, t = p["best"], p["trend"]
+    if b is None:
+        value = (f"Aucune fiche lisible · dernier prix connu {eur(t['now'])}" if p["stale"]
+                 else "Aucune fiche lisible")
+        return {"name": f"{p['slot']} · {p['label']}"[:256], "value": value}
+    first = f"**{eur(b['price'], True)}** chez [{b['merchant']}]({b['url']})"
+    if b["rupture"]:
+        first += " ⚠️ rupture partout"
+    stats = []
+    if t["d1"] is not None:
+        stats.append(f"hier {signed(t['d1'])}")
+    if moment == "soir" and p["since_morning"] is not None and abs(p["since_morning"]) >= 0.5:
+        stats.append(f"ce matin {signed(p['since_morning'])}")
+    if t["low"] is not None:
+        stats.append("🏆 plus bas suivi" if t["new_low"] else f"plus bas {eur(t['low'], True)}")
+    lines = [first + (" · " + " · ".join(stats) if stats else "")]
+    if b.get("name"):
+        lines.append(_model(b["name"], b["url"]))
+    low = (p.get("deals") or {}).get("low")
+    if low and low["price"] < b["price"]:
+        d = low["when"]
+        lines.append(f"Dealabs 90 j : plus bas [{eur(low['price'], True)}]({low['url']}) "
+                     f"chez {low['merchant'] or '?'} le {d.day:02d}/{d.month:02d}")
+    if p["switched_from"]:
+        lines.append(f"↔ passe devant {p['switched_from']}")
+    return {"name": f"{p['slot']} · {b['product']}"[:256], "value": _join(lines)}
+
+
+def _moves(rep):
+    lines = []
+    for p in rep["parts"].values():
+        t, b = p["trend"], p["best"]
+        if p["notable"] and b:
             arrow = "🔻" if t["d1"] < 0 else "🔺"
-            lines.append(f"{arrow} {s['slot']} : {signed(t['d1'], t['prev'])} → {eur(b['price'], True)} chez {b['merchant']}")
-        if t["new_low"] and t["n_days"] >= 3:
-            lines.append(f"🏆 {s['slot']} : plus bas depuis le début du suivi")
-        for name in s["ruptures"]:
+            lines.append(f"{arrow} {p['slot']} {p['label']} : {signed(t['d1'], t['prev'])} → "
+                         f"{eur(b['price'], True)} chez {b['merchant']}")
+        for name in p["ruptures"]:
             lines.append(f"❌ {name} : en rupture chez tous les marchands suivis")
     return lines
 
 
-def _landmark(rep):
-    """Constat (pas une prédiction) : où en est le total par rapport à son plus bas sur 30 jours."""
-    t, low30 = rep["total"], rep["low30"]
-    if rep["history_days"] < 7 or t["now"] is None or not low30:
-        return None
-    low, day = low30
-    if t["now"] <= low:
-        return "Le total est à son plus bas des 30 derniers jours."
-    pct = f"{(t['now'] - low) / low * 100:.1f}".replace(".", ",")
-    return f"Le total est à +{pct} % de son plus bas sur 30 jours ({eur(low)} le {_short_day(day)})."
+def _deal_lines(rep, limit=6):
+    """Deals actifs moins chers et nouveaux deals, hors ceux déjà cités dans les conseils."""
+    seen = {p["advice"]["deal"]["url"] for p in rep["parts"].values() if p["advice"].get("deal")}
+    active, new = [], []
+    for p in rep["parts"].values():
+        d = p.get("deals") or {}
+        for x in d.get("active", []):
+            active.append((p, x))
+        for x in d.get("new", []):
+            new.append((p, x))
+    lines = []
+    for p, x in sorted(active, key=lambda px: px[1]["price"] / (px[0]["trend"]["now"] or px[1]["price"])):
+        if x["url"] not in seen:
+            seen.add(x["url"])
+            lines.append(f"• {p['slot']} : [{x['title'][:70]}]({x['url']}) — **{eur(x['price'], True)}** "
+                         f"chez {x['merchant'] or '?'} (actif, moins cher que nos marchands)")
+    for p, x in new:
+        if x["url"] not in seen:
+            seen.add(x["url"])
+            lines.append(f"• {p['slot']} : [{x['title'][:70]}]({x['url']}) — {eur(x['price'], True)} "
+                         f"chez {x['merchant'] or '?'}" + (" (expiré)" if x["expired"] else " (nouveau)"))
+    return lines[:limit]
 
 
 def _refs(rep):
-    lines, total = [], rep["total"]["now"]
+    lines = []
+    totals = {b["name"]: b["trend"]["now"] for b in rep["builds"]}
     for r in rep["refs"]:
         b = r["best"]
         if not b:
             continue
-        line = f"• [{r['name'][:70]}]({b['url']}) : **{eur(b['price'])}** chez {b['merchant']}"
+        line = f"• [{r['name'][:70]}]({b['url']}) : **{eur(b['price'])}**"
         if r["trend"]["d1"]:
             line += f" ({signed(r['trend']['d1'])})"
+        total = totals.get(r.get("build"))
         if total:
             diff = b["price"] - total
-            line += f" → {eur(abs(diff))} {'de plus' if diff > 0 else 'de moins'} que la config en pièces"
+            line += f" → {eur(abs(diff))} {'de plus' if diff > 0 else 'de moins'} que la config {r['build']} en pièces"
         lines.append(line)
     return lines
 
 
-def build_embed(rep, deals=(), deal_errors=()):
-    t, budget = rep["total"], rep["budget"]
-    color = RED if t["now"] is None or t["now"] > budget * 1.1 else ORANGE if t["now"] > budget else GREEN
-    fields = [_slot_field(s) for s in rep["slots"]]
-    signals = _signals(rep)
-    if signals:
-        fields.append({"name": "Signaux du jour", "value": "\n".join(signals)[:1024]})
-    landmark = _landmark(rep)
-    if landmark:
-        fields.append({"name": "Repère", "value": landmark})
-    refs = _refs(rep)
-    if refs:
-        fields.append({"name": "PC montés équivalents (référence)", "value": "\n".join(refs)[:1024]})
-    if deals:
-        lines = [f"• [{d['title'][:90]}]({d['url']})" + (f" — {d['price']}" if d["price"] else "")
-                 + (f" chez {d['merchant']}" if d["merchant"] else "") for d in deals]
-        fields.append({"name": "Bons plans Dealabs (24 h)", "value": "\n".join(lines)[:1024]})
-    footer = f"Fiches lues : {rep['ok']}/{rep['fetched']}"
-    if rep["failed"]:
-        footer += " · échecs : " + ", ".join(f"{m} ({n})" for m, n in sorted(rep["failed"].items()))
-    if deal_errors:
-        footer += " · Dealabs KO : " + ", ".join(deal_errors)
-    embed = {"title": _title(rep["today"]), "description": _header(rep)[:4096], "color": color,
-             "fields": fields[:25], "footer": {"text": footer[:2048]}}
-    return _fit(embed)
+def _join(lines, limit=1024):
+    out, size = [], 0
+    for line in lines:
+        if size + len(line) + (1 if out else 0) > limit:
+            break
+        out.append(line)
+        size += len(line) + (1 if len(out) > 1 else 0)
+    return "\n".join(out)
 
 
 def _size(embed):
@@ -173,13 +232,59 @@ def _size(embed):
             + sum(len(f["name"]) + len(f["value"]) for f in embed["fields"]))
 
 
+def build_embed(rep, deal_errors=()):
+    gaps = [b["trend"]["now"] - b["budget"] for b in rep["builds"] if b["trend"]["now"] is not None]
+    best_gap = min(gaps) if gaps else None
+    color = (RED if best_gap is None else GREEN if best_gap <= 0
+             else ORANGE if best_gap <= 0.1 * rep["builds"][0]["budget"] else RED)
+    fields = [{"name": "Conseils d'achat", "value": _join(_advice_lines(rep))}]
+    fields += [_part_field(p, rep["moment"]) for p in rep["parts"].values()]
+    moves = _moves(rep)
+    if moves:
+        fields.append({"name": "Mouvements", "value": _join(moves)})
+    deals = _deal_lines(rep)
+    if deals:
+        fields.append({"name": "Dealabs", "value": _join(deals)})
+    refs = _refs(rep)
+    if refs:
+        fields.append({"name": "PC montés équivalents", "value": _join(refs)})
+    footer = f"Fiches lues : {rep['ok']}/{rep['fetched']}"
+    if rep["failed"]:
+        footer += " · échecs : " + ", ".join(f"{m} ({n})" for m, n in sorted(rep["failed"].items()))
+    if rep["dead"]:
+        footer += " · à remplacer (3 échecs de suite) : " + ", ".join(
+            f"{d['slot']} chez {d['merchant']}" for d in rep["dead"][:5])
+    if deal_errors:
+        footer += " · Dealabs KO : " + ", ".join(deal_errors[:3])
+    embed = {"title": _title(rep["today"], rep["moment"]), "description": _header(rep)[:4096],
+             "color": color, "fields": fields[:25], "footer": {"text": footer[:2048]}}
+    return _fit(embed)
+
+
 def _fit(embed):
-    """Retire les sections facultatives (deals, puis références) si l'embed dépasse la limite."""
-    for optional in ("Bons plans Dealabs (24 h)", "PC montés équivalents (référence)"):
+    """Allège l'embed s'il dépasse la limite : références, puis lignes Dealabs 90 j, puis modèles, puis deals."""
+    steps = [
+        lambda f: None if f["name"] == "PC montés équivalents" else f,
+        lambda f: {**f, "value": "\n".join(l for l in f["value"].split("\n") if not l.startswith("Dealabs 90 j"))},
+        lambda f: f if " · " not in f["name"] else {**f, "value": f["value"].split("\n")[0]},
+        lambda f: None if f["name"] == "Dealabs" else f,
+    ]
+    for step in steps:
         if _size(embed) <= EMBED_MAX:
             break
-        embed["fields"] = [f for f in embed["fields"] if f["name"] != optional]
+        embed["fields"] = [x for x in (step(f) for f in embed["fields"]) if x]
     return embed
+
+
+def mention_text(rep, due, mention_id):
+    """Ligne de mention pour les pièces passées en 🟢 (due = [(pièce, prix)])."""
+    if not due or not mention_id:
+        return None
+    names = []
+    for pid, price in due:
+        p = rep["parts"][pid]
+        names.append(f"{p['slot']} {p['label']} ({eur(price, True)})")
+    return f"<@{mention_id}> 🟢 Bon moment pour acheter : " + ", ".join(names)
 
 
 def _target():
@@ -188,19 +293,45 @@ def _target():
         return os.environ["DISCORD_WEBHOOK_URL"], {}
     token, channel = os.environ.get("DISCORD_BOT_TOKEN"), os.environ.get("DISCORD_CHANNEL_ID")
     if token and channel:
-        return (f"https://discord.com/api/v10/channels/{channel}/messages",
-                # Discord rejette (40333) les bots avec un User-Agent de navigateur
-                {"Authorization": f"Bot {token}",
-                 "User-Agent": "DiscordBot (https://github.com/prix-pc, 1.0)"})
+        return (f"https://discord.com/api/v10/channels/{channel}/messages", _bot_headers(token))
     return None
 
 
-def send(embed, dry_run=False):
+def _bot_headers(token):
+    # Discord rejette (40333) les bots avec un User-Agent de navigateur
+    return {"Authorization": f"Bot {token}", "User-Agent": "DiscordBot (https://github.com/prix-pc, 1.0)"}
+
+
+def resolve_mention_id():
+    """DISCORD_MENTION_ID, sinon le propriétaire du serveur du salon (bot uniquement)."""
+    if os.environ.get("DISCORD_MENTION_ID"):
+        return os.environ["DISCORD_MENTION_ID"]
+    token, channel = os.environ.get("DISCORD_BOT_TOKEN"), os.environ.get("DISCORD_CHANNEL_ID")
+    if not (token and channel):
+        return None
+    try:
+        guild = http.get_json(f"https://discord.com/api/v10/channels/{channel}", _bot_headers(token)).get("guild_id")
+        return http.get_json(f"https://discord.com/api/v10/guilds/{guild}", _bot_headers(token)).get("owner_id")
+    except Exception as e:  # noqa: BLE001 — sans mention, le récap part quand même
+        print(f"[notify] propriétaire du serveur introuvable : {e}")
+        return None
+
+
+def send(embed, content=None, mention_id=None, png=None, dry_run=False):
+    payload = {"embeds": [embed], "allowed_mentions": {"users": [mention_id]} if mention_id else {"parse": []}}
+    if content:
+        payload["content"] = content
+    if png:
+        embed["image"] = {"url": f"attachment://{CHART_NAME}"}
+        payload["attachments"] = [{"id": 0, "filename": CHART_NAME}]
     target = _target()
     if dry_run or not target:
         if not dry_run:
             print("[notify] ni webhook ni bot+salon configuré : affichage seulement")
-        print(json.dumps(embed, ensure_ascii=False, indent=2))
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
         return
     url, headers = target
-    http.post_json(url, {"embeds": [embed]}, headers)
+    if png:
+        http.post_multipart(url, payload, [(CHART_NAME, png, "image/png")], headers)
+    else:
+        http.post_json(url, payload, headers)

@@ -1,4 +1,5 @@
 """Session HTTP partagée : User-Agent navigateur, retry/backoff, pause par domaine."""
+import json
 import time
 from urllib.parse import urlparse
 
@@ -50,6 +51,13 @@ def get_text(url, retries=2, timeout=20):
     raise RuntimeError(f"échec GET {url}")
 
 
+def get_json(url, headers=None, timeout=20):
+    r = _session.get(url, headers=headers or {}, timeout=timeout)
+    if not r.ok:
+        raise requests.HTTPError(f"{r.status_code} {url}: {r.text[:200]}", response=r)
+    return r.json()
+
+
 def post_json(url, payload, headers=None, timeout=60):
     r = _session.post(url, json=payload, headers=headers or {}, timeout=timeout)
     if r.status_code == 429:
@@ -59,3 +67,20 @@ def post_json(url, payload, headers=None, timeout=60):
     if not r.ok:
         raise requests.HTTPError(f"{r.status_code} {url}: {r.text[:500]}", response=r)
     return r.json() if r.content and r.headers.get("content-type", "").startswith("application/json") else None
+
+
+def post_multipart(url, payload, files, headers=None, timeout=60):
+    """Message Discord avec pièces jointes : files = [(nom, octets, type MIME)]."""
+    def do():
+        parts = {"payload_json": (None, json.dumps(payload), "application/json")}
+        for i, (name, content, mime) in enumerate(files):
+            parts[f"files[{i}]"] = (name, content, mime)
+        return _session.post(url, files=parts, headers=headers or {}, timeout=timeout)
+
+    r = do()
+    if r.status_code == 429:
+        time.sleep(float(r.json().get("retry_after", 2)))
+        r = do()
+    if not r.ok:
+        raise requests.HTTPError(f"{r.status_code} {url}: {r.text[:500]}", response=r)
+    return r.json() if r.content else None

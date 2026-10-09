@@ -1,4 +1,5 @@
-"""Point d'entrée : python -m prixpc.main [--dry-run] [--check URL] [--search "requête"]"""
+"""Point d'entrée : python -m prixpc.main [--moment auto|matin|soir] [--force] [--dry-run]
+                                          [--check URL] [--search "requête"]"""
 import argparse
 import os
 import sys
@@ -6,15 +7,13 @@ import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 import yaml
 
-from prixpc import analyze, deals, notify, scrape, search
+from prixpc import analyze, deals, notify, scrape, search, slot
 from prixpc.store import Store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARIS = ZoneInfo("Europe/Paris")
 REFERENCE_SLOT = "Référence"
 MAX_CONSECUTIVE_FAILURES = 3
 
@@ -35,35 +34,43 @@ def load_dotenv(path):
 def load_config(path):
     with open(path) as f:
         cfg = yaml.safe_load(f)
-    for slot in cfg["build"]:
-        for p in slot["products"]:
+    for pid, part in cfg["parts"].items():
+        for p in part["products"]:
             if not p.get("offers"):
-                raise ValueError(f"config : « {p['name']} » ({slot['slot']}) n'a aucune offre")
+                raise ValueError(f"config : « {p['name']} » ({pid}) n'a aucune offre")
+    for b in cfg["builds"]:
+        unknown = [pid for pid in b["parts"] if pid not in cfg["parts"]]
+        if unknown:
+            raise ValueError(f"config : la config « {b['name']} » cite des pièces inconnues : {unknown}")
     cfg.setdefault("reference", [])
-    cfg.setdefault("notable", {"eur": 20, "pct": 5, "min_eur": 5})
     return cfg
 
 
 def offers(cfg):
-    """(poste, produit, url) pour chaque fiche suivie, config puis références."""
-    for slot in cfg["build"]:
-        for p in slot["products"]:
+    """(poste, produit, url) pour chaque fiche suivie, sans doublon (une pièce partagée est lue une fois)."""
+    seen = set()
+    for part in cfg["parts"].values():
+        for p in part["products"]:
             for url in p["offers"]:
-                yield slot["slot"], p["name"], url
+                if url not in seen:
+                    seen.add(url)
+                    yield part["slot"], p["name"], url
     for p in cfg["reference"]:
         for url in p["offers"]:
-            yield REFERENCE_SLOT, p["name"], url
+            if url not in seen:
+                seen.add(url)
+                yield REFERENCE_SLOT, p["name"], url
 
 
 def collect(cfg):
     """Lit toutes les fiches : un thread par marchand, les requêtes d'un même marchand restent espacées."""
     by_merchant = defaultdict(list)
-    for slot, product, url in offers(cfg):
-        by_merchant[scrape.merchant_of(url)].append((slot, product, url))
+    for slot_name, product, url in offers(cfg):
+        by_merchant[scrape.merchant_of(url)].append((slot_name, product, url))
 
     def run(items):
         rows, failures = [], 0
-        for slot, product, url in items:
+        for slot_name, product, url in items:
             if failures >= MAX_CONSECUTIVE_FAILURES:
                 # marchand qui bloque ou ne répond plus : inutile d'attendre les timeouts suivants
                 res = {"name": "", "price": None, "in_stock": None,
@@ -71,7 +78,7 @@ def collect(cfg):
             else:
                 res = scrape.fetch(url)
                 failures = failures + 1 if res["error"] and "ParseError" not in res["error"] else 0
-            rows.append({"ts": int(time.time()), "slot": slot, "product": product,
+            rows.append({"ts": int(time.time()), "slot": slot_name, "product": product,
                          "merchant": scrape.merchant_of(url), "url": url, **res})
         return rows
 
@@ -91,7 +98,12 @@ def print_rows(rows):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--moment", default="auto", choices=["auto", "matin", "soir"],
+                    help="auto : matin entre 8 h et 13 h, soir entre 18 h et 23 h (heure de Paris)")
+    ap.add_argument("--force", action="store_true", help="refait le créneau même s'il a déjà été envoyé")
     ap.add_argument("--dry-run", action="store_true", help="affiche le récap sans l'envoyer ni l'enregistrer")
+    ap.add_argument("--no-mention", action="store_true",
+                    help="n'envoie pas de mention (et ne la compte pas comme faite) : pour les tests")
     ap.add_argument("--check", metavar="URL", help="teste la lecture d'une fiche produit")
     ap.add_argument("--search", metavar="REQUÊTE", help="cherche un produit chez tous les marchands")
     ap.add_argument("--must", nargs="*", default=None, help="avec --search : mots obligatoires dans le nom")
@@ -110,26 +122,55 @@ def main():
                       exclude=() if args.no_filter else search.DEFAULT_EXCLUDE)
         return
 
+    now = datetime.now(slot.PARIS)
+    moment, reason = slot.resolve(args.db, args.moment, args.force or args.dry_run, now)
+    print(f"[créneau] {reason}")
+    if moment is None:
+        return
+
     cfg = load_config(args.config)
-    today = datetime.now(PARIS).date().isoformat()
+    today = now.date().isoformat()
     rows = collect(cfg)
-    print(f"[prix] {len(rows)} fiches lues le {today}")
+    print(f"[prix] {len(rows)} fiches lues le {today} ({moment})")
     print_rows(rows)
 
     os.makedirs(os.path.dirname(args.db), exist_ok=True)
     store = Store(args.db)
-    # en --dry-run, le relevé du jour sert à l'analyse puis est annulé (pas de commit)
-    store.record(today, rows)
+    run_ts = int(time.time())
+    # en --dry-run, le passage sert à l'analyse puis est annulé (pas de commit)
+    store.record(run_ts, today, moment, rows)
     since = (date.fromisoformat(today) - timedelta(days=60)).isoformat()
-    history = store.history([u for _, _, u in offers(cfg)], since)
-    report = analyze.analyze(cfg, history, today)
-    found, deal_errors = deals.find(cfg)
-    print(f"[dealabs] {len(found)} bon(s) plan(s)" + (f", flux KO : {deal_errors}" if deal_errors else ""))
+    runs = store.runs([u for _, _, u in offers(cfg)], since)
+    report = analyze.analyze(cfg, runs, today, moment)
+    by_part, deal_errors = deals.lookup(cfg, report, since_ts=report["prev_run_ts"])
+    analyze.add_advice(report, by_part, cfg)
+    print(f"[dealabs] {sum(len(d['active']) for d in by_part.values())} deal(s) actif(s) moins cher(s), "
+          f"{sum(len(d['new']) for d in by_part.values())} nouveau(x)"
+          + (f", erreurs : {deal_errors}" if deal_errors else ""))
     if not args.dry_run:
         store.commit()
-    store.close()
 
-    notify.send(notify.build_embed(report, found, deal_errors), args.dry_run)
+    due = [] if args.no_mention else analyze.pings_due(report, store.last_ping, run_ts, cfg)
+    mention_id = notify.resolve_mention_id() if due else None
+    content = notify.mention_text(report, due, mention_id)
+    png = None
+    try:
+        from prixpc import chart
+        png = chart.render(report)
+    except Exception as e:  # noqa: BLE001 — sans graphique, le récap part quand même
+        print(f"[graphique] impossible : {type(e).__name__}: {e}", file=sys.stderr)
+    if png and args.dry_run:
+        path = os.path.join(os.path.dirname(args.db), notify.CHART_NAME)
+        with open(path, "wb") as f:
+            f.write(png)
+        print(f"[graphique] {path}")
+
+    notify.send(notify.build_embed(report, deal_errors), content, mention_id, png, args.dry_run)
+    if content and not args.dry_run:
+        for pid, price in due:
+            store.add_ping(pid, run_ts, price)
+        store.commit()
+    store.close()
     if report["ok"] == 0:
         print("[prix] aucune fiche lisible : marchands bloqués ou format changé", file=sys.stderr)
         sys.exit(1)

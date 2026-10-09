@@ -1,18 +1,50 @@
-# Config suivie : PC gamer 1440p haute fréquence, tour seule.
-# Chaque poste contient des produits équivalents ; chaque produit, des fiches chez différents marchands.
-# Le prix d'un poste = l'offre en stock la moins chère, tous produits confondus.
+# PC gamer 1440p haute fréquence, tour seule : 3 configs comparées chaque jour à 8 h et 18 h.
+#
+# parts   : chaque pièce suivie, relevée une seule fois même si plusieurs configs la partagent.
+#           Une pièce contient des produits équivalents ; chaque produit, des fiches (offres)
+#           chez différents marchands. Prix d'une pièce = l'offre en stock la moins chère.
+# builds  : les configs, chacune = une liste de pièces.
+# dealabs : recherche(s) Dealabs de la pièce ; must = mots obligatoires dans le titre,
+#           exclude = mots interdits (espaces et tirets ignorés : « 9070 XT » = « 9070XT »).
+#
 # Pour trouver des URL : python -m prixpc.main --search "requête" --must "mot"
 
 budget: 2000
 
-# variation notable d'un jour à l'autre : ≥ eur €, ou ≥ pct % avec au moins min_eur €
+# variation notable d'un passage à l'autre : ≥ eur €, ou ≥ pct % avec au moins min_eur €
 notable:
   eur: 20
   pct: 5
   min_eur: 5
 
-build:
-  - slot: CPU
+# conseils d'achat (constats sur nos relevés, pas des prédictions)
+advice:
+  min_days: 7          # en dessous : pas assez d'historique pour juger
+  buy_days: 14         # 🟢 au plus bas depuis ≥ 14 jours…
+  buy_below_avg: 5     #    … et ≥ 5 % sous la moyenne des 30 derniers jours
+  good_days: 7         # 🟡 au plus bas depuis ≥ 7 jours…
+  good_below_avg: 3    #    … ou ≥ 3 % sous la moyenne 30 jours
+  wait_above_low: 5    # 🔴 ≥ 5 % au-dessus du plus bas des 30 derniers jours
+  deal_below: 5        # 🟢 aussi si un deal Dealabs actif est ≥ 5 % moins cher que nos marchands
+
+# mention Discord sur un 🟢 : pas plus d'une fois par pièce en cooldown_h heures,
+# sauf si le prix a encore baissé de rebound_pct %
+mention:
+  cooldown_h: 72
+  rebound_pct: 2
+
+deals:
+  history_days: 90
+  # prix plausible d'un deal par rapport à notre meilleur prix : écarte PC complets, packs, accessoires
+  band: [0.6, 1.3]
+  # coupons, import, vendeurs tiers : prix peu comparables
+  ignore_merchants: [AliExpress]
+  exclude: ["PC Fixe", "PC Gamer", "PC Gaming", "portable", "laptop", "reconditionné", "occasion",
+            "Mini PC", "NAS", "SODIMM", "SO-DIMM", "externe", "external", "Game Drive"]
+
+parts:
+  cpu:
+    slot: CPU
     products:
       - name: Ryzen 7 9800X3D
         offers:
@@ -21,8 +53,10 @@ build:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20026731.html  # tray
           - https://www.rueducommerce.fr/p/m26099868907.html
           - https://www.ldlc.com/fiche/PB00664304.html
+    dealabs: {q: "9800X3D", must: ["9800X3D"]}
 
-  - slot: GPU
+  gpu_radeon:
+    slot: GPU
     products:
       - name: Radeon RX 9070 XT 16 Go
         offers:
@@ -35,6 +69,11 @@ build:
           - https://www.ldlc.com/fiche/PB00715126.html  # ASRock Challenger
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20026999.html  # Gigabyte Gaming OC
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20026717.html  # ASUS Prime
+    dealabs: {q: "RX 9070 XT", must: ["9070 XT"]}
+
+  gpu_geforce:
+    slot: GPU
+    products:
       - name: GeForce RTX 5070 Ti 16 Go
         offers:
           - https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-OC-Carte-graphique/html/product/100115968
@@ -45,8 +84,10 @@ build:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20027035.html  # MSI Ventus
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20027239.html  # Gigabyte Windforce
           - https://www.ldlc.com/fiche/PB00666540.html  # MSI Ventus
+    dealabs: {q: "RTX 5070 Ti", must: ["5070 Ti"]}
 
-  - slot: RAM
+  ram:
+    slot: RAM
     products:
       - name: 32 Go (2×16) DDR5-6000 CL30-36
         offers:
@@ -56,8 +97,10 @@ build:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wme_ddr5_puis_ref_est_in20014734.html  # G.Skill Flare X5 CL36
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wme_ddr5_puis_ref_est_in20024487.html  # Kingston Fury Beast RGB CL30
           - https://www.alternate.fr/ADATA/32-Go-DDR5-6000-2x-16-Go-mémoire-vive/html/product/1886329
+    dealabs: {q: "DDR5 32 Go 6000", must: ["DDR5", "32"]}
 
-  - slot: Carte mère
+  mobo:
+    slot: Carte mère
     products:
       - name: B850 ATX Wi-Fi
         offers:
@@ -70,8 +113,11 @@ build:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_cm_am5_puis_ref_est_in20026480.html  # MSI Gaming Plus WiFi
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_cm_am5_puis_ref_est_in20026400.html  # Gigabyte Aorus Elite WiFi7
           - https://www.ldlc.com/fiche/PB00659177.html  # MSI Gaming Plus WiFi
+    # le Wi-Fi fait partie de la pièce suivie ; les mini-ITX ne sont pas équivalentes
+    dealabs: {q: "B850 WiFi", must: ["B850", "WiFi"], exclude: ["B850I", "ITX"]}
 
-  - slot: SSD
+  ssd_2to:
+    slot: SSD
     products:
       - name: NVMe PCIe 4.0 2 To
         offers:
@@ -82,8 +128,10 @@ build:
           - https://www.rueducommerce.fr/p/m24086626682.html  # Kingston NV3
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ssd_puis_ref_est_in20024271.html  # Kingston NV3
           - https://www.ldlc.com/fiche/PB00630082.html  # Kingston NV3
+    dealabs: {q: "SSD NVMe 2 To", must: ["SSD", "2 To"]}
 
-  - slot: Boîtier
+  case:
+    slot: Boîtier
     products:
       - name: Moyen tour airflow
         offers:
@@ -96,7 +144,8 @@ build:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_boi_sa_puis_ref_est_in20030132.html  # Fractal Pop 2 Air
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_boi_sa_puis_ref_est_in20015818.html  # Lian Li Lancool 216
 
-  - slot: Ventirad
+  cooler:
+    slot: Ventirad
     products:
       - name: Tour 120 mm double ventilateur
         offers:
@@ -106,7 +155,8 @@ build:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ven_puis_ref_est_in20022614.html  # Arctic Freezer 36
           - https://www.ldlc.com/fiche/PB00729528.html  # Thermalright Peerless Assassin 120 Vision
 
-  - slot: Alimentation
+  psu:
+    slot: Alimentation
     products:
       - name: 850 W 80+ Gold ATX 3.x
         offers:
@@ -116,21 +166,72 @@ build:
           - https://www.ldlc.com/fiche/PB00562324.html  # MSI A850GL
           - https://www.ldlc.com/fiche/PB00663406.html  # Corsair RM850e
           - https://www.rueducommerce.fr/p/m25028355771.html  # MSI A850GL II
+    dealabs:
+      - {q: "RM850e", must: ["RM850e"]}
+      - {q: "A850GL", must: ["A850GL"]}
 
-# PC montés de config proche, hors total : pour comparer avec la config en pièces
+  # --- pièces propres à la config 2 000 € ---
+  cpu_budget:
+    slot: CPU
+    products:
+      - name: Ryzen 5 7500F
+        offers:
+          - https://www.alternate.fr/AMD/Ryzen-5-7500F-socket-AM5-processeur/html/product/100028464
+          - https://www.rueducommerce.fr/p/m25048690210.html
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20020102.html  # bulk
+          - https://www.ldlc.com/fiche/PB00575280.html
+    dealabs: {q: "7500F", must: ["7500F"]}
+
+  gpu_budget:
+    slot: GPU
+    # RX 9070 16 Go et RTX 5070 12 Go : même gamme de performances en 1440p, la moins chère l'emporte
+    products:
+      - name: Radeon RX 9070 16 Go
+        offers:
+          - https://www.alternate.fr/ASUS/PRIME-Radeon-RX-9070-EVO-OC-Carte-graphique/html/product/100148025
+          - https://www.alternate.fr/SAPPHIRE/Radeon-RX-9070-Pure-OC-Carte-graphique/html/product/100108021
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20026858.html  # Sapphire Pulse
+      - name: GeForce RTX 5070 12 Go
+        offers:
+          - https://www.alternate.fr/ZOTAC/GeForce-RTX-5070-Twin-Edge-OC-Carte-graphique/html/product/100125413
+          - https://www.alternate.fr/ZOTAC/Geforce-RTX-5070-SOLID-OC-Carte-graphique/html/product/100117395
+          - https://www.rueducommerce.fr/p/m26039491938.html  # Zotac Solid OC
+          - https://www.rueducommerce.fr/p/m25048605644.html  # Inno3D Twin X2
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20027610.html  # Gigabyte Windforce
+          - https://www.ldlc.com/fiche/PB00671172.html  # Gigabyte Windforce
+    dealabs:
+      - {q: "RX 9070", must: ["9070"], exclude: ["9070 XT"]}
+      - {q: "RTX 5070", must: ["5070"], exclude: ["5070 Ti"]}
+
+  ssd_1to:
+    slot: SSD
+    products:
+      - name: NVMe PCIe 4.0 1 To
+        offers:
+          - https://www.alternate.fr/Kingston/NV3-1-To-SSD/html/product/100070710
+          - https://www.rueducommerce.fr/p/m26019422067.html  # WD_Black SN7100
+          - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ssd_puis_ref_est_in20024270.html  # Kingston NV3
+          - https://www.ldlc.com/fiche/PB00630081.html  # Kingston NV3
+    dealabs: {q: "SSD NVMe 1 To", must: ["SSD", "1 To"]}
+
+builds:
+  - name: Radeon
+    title: Radeon · RX 9070 XT
+    parts: [cpu, gpu_radeon, ram, mobo, ssd_2to, case, cooler, psu]
+  - name: GeForce
+    title: GeForce · RTX 5070 Ti
+    parts: [cpu, gpu_geforce, ram, mobo, ssd_2to, case, cooler, psu]
+  - name: 2 000 €
+    title: 2 000 € · 7500F + RX 9070/RTX 5070
+    parts: [cpu_budget, gpu_budget, ram, mobo, ssd_1to, case, cooler, psu]
+
+# PC montés de config proche, hors total : comparés à la config indiquée par « build »
 reference:
   - name: Sedatech 9800X3D · RX 9070 XT · 32 Go · 2 To
+    build: Radeon
     offers:
       - https://www.rueducommerce.fr/p/m26099904598.html
   - name: VIST 9800X3D · RTX 5070 Ti · 32 Go · 2 To · Windows 11
+    build: GeForce
     offers:
       - https://www.rueducommerce.fr/p/m26039478326.html
-
-deals:
-  hours: 26
-  feeds: [processeurs, cartes-graphiques, ram, cartes-meres, ssd, alimentation-pc, boitiers-pc, pc-gaming]
-  keywords: ["9800X3D", "9850X3D", "9070 XT", "5070 Ti", "DDR5", "B850", "X870", "RM850e", "A850GL",
-             "SN7100", "P310", "NV3", "H5 Flow", "Pop 2 Air", "XT Pro", "Freezer 36", "Peerless Assassin"]
-  # PC portables (taille d'écran en pouces), NAS, mini PC : hors sujet même s'ils citent la DDR5
-  exclude: ["portable", "laptop", "SO-DIMM", "SODIMM", "reconditionné", "occasion", "NAS", "Mini PC",
-            '14"', '15"', '16"', '17"', '18"']

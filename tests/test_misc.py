@@ -1,53 +1,125 @@
+import os
+import sqlite3
+import tempfile
 import unittest
 from datetime import datetime, timezone
 
-from prixpc import deals, notify
+from prixpc import analyze, deals, notify, slot
 from prixpc.store import Store
-from tests.test_analyze import CFG, Analyze, day
+from tests.test_analyze import CFG, day, history, runs_from
 
-RSS = """<?xml version="1.0" encoding="UTF-8"?>
-<rss xmlns:pepper="http://www.pepper.com/rss" version="2.0"><channel>
-<item><pepper:merchant name="LDLC" price="999,95€"/><title><![CDATA[Carte graphique RTX 5070 Ti Ventus]]></title>
-<link>https://www.dealabs.com/bons-plans/a-1</link><pubDate>Fri, 09 Oct 2026 14:15:05 +0200</pubDate></item>
-<item><title><![CDATA[Carte graphique RTX 5070 12 Go]]></title>
-<link>https://www.dealabs.com/bons-plans/b-2</link><pubDate>Fri, 09 Oct 2026 13:00:00 +0200</pubDate></item>
-<item><title><![CDATA[Ancien deal RTX 5070 Ti]]></title>
-<link>https://www.dealabs.com/bons-plans/c-3</link><pubDate>Mon, 05 Oct 2026 10:00:00 +0200</pubDate></item>
-<item><title><![CDATA[PC portable RTX 5070 Ti]]></title>
-<link>https://www.dealabs.com/bons-plans/d-4</link><pubDate>Fri, 09 Oct 2026 12:00:00 +0200</pubDate></item>
-</channel></rss>"""
+FIX = os.path.join(os.path.dirname(__file__), "fixtures")
 
 
-class Deals(unittest.TestCase):
-    def test_filter_keywords_age_and_exclusions(self):
-        cfg = {"deals": {"feeds": ["cartes-graphiques"], "keywords": ["5070 Ti"], "exclude": ["portable"]}}
+class Dealabs(unittest.TestCase):
+    def page(self):
+        with open(os.path.join(FIX, "dealabs_search.html")) as f:
+            return f.read()
+
+    def test_parse_real_search_page(self):
+        found = deals.parse_search(self.page())
+        self.assertEqual(len(found), 10)
+        first = found[0]
+        self.assertEqual((first["price"], first["merchant"], first["expired"]), (379.99, "Amazon", False))
+        self.assertTrue(first["url"].startswith("https://www.dealabs.com/bons-plans/"))
+        self.assertTrue(first["url"].endswith(first["id"]))
+
+    def test_relevance_filters(self):
+        cfg_deals = {"band": [0.6, 1.3], "ignore_merchants": ["AliExpress"], "exclude": ["PC Fixe"]}
+        spec = {"q": "9800X3D", "must": ["9800X3D"]}
+        kept = [d for d in deals.parse_search(self.page()) if deals.relevant(d, spec, cfg_deals, 433)]
+        # PC complets, AliExpress et prix hors bande écartés ; restent les deals Amazon du processeur seul
+        self.assertEqual(sorted(d["price"] for d in kept), [379.99, 403.9, 425.99])
+
+    def test_normalized_words(self):
+        d = {"title": "Carte graphique Radeon RX9070XT 16 Go", "merchant": "LDLC", "price": 900}
+        self.assertTrue(deals.relevant(d, {"must": ["9070 XT"]}, {}, 1000))
+        self.assertFalse(deals.relevant(d, {"must": ["9070"], "exclude": ["9070 XT"]}, {}, 1000))
+
+    def test_lookup_active_low_and_new(self):
+        cfg = {"deals": {"band": [0.6, 1.3], "ignore_merchants": ["AliExpress"], "exclude": ["PC Fixe"]},
+               "parts": {"cpu": {"dealabs": {"q": "9800X3D", "must": ["9800X3D"]}}}}
+        report = {"parts": {"cpu": {"trend": {"now": 433.0}}}}
         orig = deals.http.get_text
-        deals.http.get_text = lambda url: RSS
+        deals.http.get_text = lambda url: self.page()
         try:
-            found, errors = deals.find(cfg, now=datetime(2026, 10, 9, 18, tzinfo=timezone.utc))
+            out, errors = deals.lookup(cfg, report, since_ts=datetime(2026, 10, 1, tzinfo=timezone.utc).timestamp(),
+                                       now=datetime(2026, 10, 9, tzinfo=timezone.utc))
         finally:
             deals.http.get_text = orig
         self.assertEqual(errors, [])
-        self.assertEqual([d["url"] for d in found], ["https://www.dealabs.com/bons-plans/a-1"])
-        self.assertEqual((found[0]["merchant"], found[0]["price"]), ("LDLC", "999,95€"))
+        cpu = out["cpu"]
+        self.assertEqual([d["price"] for d in cpu["active"]], [379.99, 425.99])
+        self.assertEqual(cpu["low"]["price"], 379.99)
+        self.assertEqual([d["price"] for d in cpu["new"]], [379.99])
 
 
-class StoreDays(unittest.TestCase):
-    def test_second_run_same_day_replaces(self):
+class StoreRuns(unittest.TestCase):
+    def test_migrates_v1_database(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "v1.db")
+            db = sqlite3.connect(path)
+            db.execute("CREATE TABLE prices (ts INTEGER, day TEXT, slot TEXT, product TEXT, merchant TEXT, "
+                       "url TEXT, price REAL, in_stock INTEGER, error TEXT)")
+            db.execute("INSERT INTO prices VALUES (100, '2026-10-09', 'CPU', 'R', 'M', 'u/1', 433, 1, NULL)")
+            db.execute("INSERT INTO prices VALUES (105, '2026-10-09', 'GPU', 'G', 'M', 'u/2', 999, 0, NULL)")
+            db.commit()
+            db.close()
+            s = Store(path)
+            runs = s.runs(["u/1", "u/2"], "2026-10-01")
+            self.assertEqual([(r["ts"], r["day"], r["moment"]) for r in runs], [(100, "2026-10-09", "matin")])
+            self.assertEqual(runs[0]["rows"]["u/2"]["in_stock"], False)
+            self.assertTrue(s.moment_done("2026-10-09", "matin"))
+            self.assertTrue(slot.moment_done(path, "2026-10-09", "matin"))
+            s.close()
+
+    def test_runs_and_pings(self):
         s = Store(":memory:")
-        base = {"ts": 0, "slot": "CPU", "product": "R", "merchant": "M", "url": "u/1", "in_stock": True, "error": None}
-        s.record("2026-10-09", [{**base, "price": 500.0}])
-        s.record("2026-10-09", [{**base, "price": 480.0}])
-        h = s.history(["u/1"], "2026-10-01")
-        self.assertEqual(h["2026-10-09"]["u/1"]["price"], 480.0)
-        self.assertEqual(s.db.execute("SELECT COUNT(*) FROM prices").fetchone()[0], 1)
+        base = {"ts": 0, "slot": "CPU", "product": "R", "merchant": "M", "url": "u/1", "in_stock": True,
+                "error": None, "name": "Ryzen"}
+        s.record(10, "2026-10-09", "matin", [{**base, "price": 500.0}])
+        s.record(20, "2026-10-09", "soir", [{**base, "price": 480.0}])
+        runs = s.runs(["u/1"], "2026-10-01")
+        self.assertEqual([r["rows"]["u/1"]["price"] for r in runs], [500.0, 480.0])
+        self.assertEqual(runs[1]["rows"]["u/1"]["name"], "Ryzen")
+        self.assertIsNone(s.last_ping("cpu"))
+        s.add_ping("cpu", 30, 480.0)
+        self.assertEqual(s.last_ping("cpu"), (30, 480.0))
+
+
+class Slots(unittest.TestCase):
+    def at(self, utc_hour, month):
+        return datetime(2026, month, 9, utc_hour, 5, tzinfo=timezone.utc).astimezone(slot.PARIS)
+
+    def test_both_crons_land_once_in_summer_and_winter(self):
+        # été (UTC+2) : 6 h 05 UTC = 8 h 05 ; hiver (UTC+1) : 6 h 05 UTC = 7 h 05, hors créneau
+        self.assertEqual(slot.pick_moment(self.at(6, 7)), "matin")
+        self.assertIsNone(slot.pick_moment(self.at(6, 12)))
+        self.assertEqual(slot.pick_moment(self.at(7, 12)), "matin")
+        self.assertEqual(slot.pick_moment(self.at(16, 7)), "soir")
+        self.assertIsNone(slot.pick_moment(self.at(16, 12)))
+        self.assertEqual(slot.pick_moment(self.at(17, 12)), "soir")
+
+    def test_resolve_skips_done_unless_forced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "p.db")
+            s = Store(path)
+            s.record(1, "2026-07-09", "matin", [])
+            s.commit()
+            s.close()
+            now = self.at(7, 7)
+            self.assertIsNone(slot.resolve(path, "auto", False, now)[0])
+            self.assertEqual(slot.resolve(path, "auto", True, now)[0], "matin")
+            self.assertEqual(slot.resolve(path, "soir", False, now)[0], "soir")
+
+
+def full_report(n=31, moment="matin"):
+    rep = analyze.analyze(CFG, runs_from(history(n)), day(n - 1), moment)
+    analyze.add_advice(rep, {}, {**CFG, "advice": CFG["advice"]})
+    return rep
 
 
 class Embed(unittest.TestCase):
-    def report(self):
-        from prixpc import analyze
-        return analyze.analyze(CFG, Analyze().history(), day(30))
-
     def test_formatting(self):
         self.assertEqual(notify.eur(1234.5, True), "1 234,50 €")
         self.assertEqual(notify.eur(1234.4), "1 234 €")
@@ -57,36 +129,50 @@ class Embed(unittest.TestCase):
     def test_model_name(self):
         url = "https://www.alternate.fr/NZXT/H5-Flow-v2-boîtier-midi-tower/html/product/100069460"
         self.assertEqual(notify._model("H5 Flow v2 boîtier midi tower", url), "NZXT H5 Flow v2")
-        self.assertEqual(notify._model("RM850e (2024) alimentation modulaire 850 watt",
-                                       "https://www.alternate.fr/Corsair/x/html/product/1"), "Corsair RM850e (2024)")
         self.assertEqual(notify._model("MSI MAG A850GL PCIE5", "https://www.ldlc.com/fiche/PB1.html"),
                          "MSI MAG A850GL PCIE5")
 
     def test_embed_content(self):
-        e = notify.build_embed(self.report())
-        self.assertIn("vendredi 30 octobre", e["title"])
-        self.assertIn("**Total config : 970 €**", e["description"])
-        self.assertIn("**30 € de marge**", e["description"])
-        self.assertIn("Nouveau plus bas suivi", e["description"])
+        rep = full_report()
+        e = notify.build_embed(rep)
+        self.assertIn("vendredi 30 octobre · 8 h", e["title"])
+        self.assertIn("**A** · **970 €** · 30 € de marge", e["description"])
+        self.assertIn("**B** · **1 020 €** · 80 € de marge", e["description"])
+        self.assertEqual(e["fields"][0]["name"], "Conseils d'achat")
+        # le CPU baisse d'un euro par jour depuis 30 jours : plus bas depuis le début, −3,9 % vs moyenne
+        self.assertIn("🟡 **CPU** Ryzen", e["fields"][0]["value"])
         names = [f["name"] for f in e["fields"]]
         self.assertIn("CPU · Ryzen", names)
-        self.assertIn("PC montés équivalents (référence)", names)
+        self.assertIn("PC montés équivalents", names)
         self.assertEqual(e["color"], notify.GREEN)
 
     def test_first_day_message(self):
-        from prixpc import analyze
-        rep = analyze.analyze(CFG, {day(0): Analyze().history()[day(0)]}, day(0))
+        rep = full_report(1)
         e = notify.build_embed(rep)
-        self.assertIn("Premier relevé", e["description"])
-        self.assertNotIn("Repère", [f["name"] for f in e["fields"]])
+        self.assertIn("Historique en construction (jour 1/7)", e["description"])
+        self.assertIn("Pas encore de signal", e["fields"][0]["value"])
 
     def test_stays_under_discord_limits(self):
-        long = [{"title": "x" * 300, "url": "https://www.dealabs.com/" + "y" * 200, "price": "1€",
-                 "merchant": "M", "when": None}] * 5
-        rep = self.report()
-        rep["slots"] = rep["slots"] * 12
-        e = notify.build_embed(rep, long)
+        rep = full_report()
+        many = {f"p{i}": dict(rep["parts"]["gpu_b"], id=f"p{i}") for i in range(30)}
+        rep["parts"] = many
+        e = notify.build_embed(rep, ["x" * 100] * 3)
         self.assertLessEqual(notify._size(e), 6000)
         self.assertLessEqual(len(e["fields"]), 25)
         for f in e["fields"]:
             self.assertLessEqual(len(f["value"]), 1024)
+
+    def test_mention_text(self):
+        rep = full_report()
+        self.assertIsNone(notify.mention_text(rep, [], "42"))
+        self.assertIsNone(notify.mention_text(rep, [("cpu", 370.0)], None))
+        self.assertEqual(notify.mention_text(rep, [("cpu", 370.0)], "42"),
+                         "<@42> 🟢 Bon moment pour acheter : CPU Ryzen (370 €)")
+
+
+class Chart(unittest.TestCase):
+    def test_png_from_report(self):
+        from prixpc import chart
+        self.assertIsNone(chart.render(full_report(1)))
+        png = chart.render(full_report())
+        self.assertTrue(png.startswith(b"\x89PNG"))
