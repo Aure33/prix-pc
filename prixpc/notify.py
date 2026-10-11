@@ -94,8 +94,10 @@ def _header(rep):
         lines.append(line)
     if rep["history_days"] < 7:
         first = date.fromisoformat(rep["today"]) + timedelta(days=7 - rep["history_days"])
+        has_deals = any(p.get("deals") for p in rep["parts"].values())
         lines.append(f"\nHistorique en construction (jour {rep['history_days']}/7) : les conseils basés sur "
-                     f"nos relevés démarrent le {first.day:02d}/{first.month:02d}. Dealabs donne déjà un repère.")
+                     f"nos relevés démarrent le {first.day:02d}/{first.month:02d}."
+                     + (" Dealabs donne déjà un repère." if has_deals else ""))
     return "\n".join(lines)
 
 
