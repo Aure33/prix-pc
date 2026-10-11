@@ -109,7 +109,7 @@ def render(rep):
         _style(ax)
         ax.tick_params(labelsize=8)
         xs, ys = _window(p["series"], today)
-        title = f"{p['slot']} · {p['label']}"
+        title = f"{p['slot']} · {p['best']['product'] if p['best'] else p['label']}"
         ax.set_title(title if len(title) <= 30 else title[:29] + "…", color=INK_2, fontsize=9.5, loc="left")
         if not xs:
             continue

@@ -54,6 +54,25 @@ class Dealabs(unittest.TestCase):
         self.assertEqual([d["price"] for d in cpu["new"]], [379.99])
 
 
+    def test_lookup_stops_on_antibot_403(self):
+        cfg = {"deals": {}, "parts": {"a": {"dealabs": {"q": "x"}}, "b": {"dealabs": {"q": "y"}}}}
+        report = {"parts": {"a": {"trend": {"now": 100.0}}, "b": {"trend": {"now": 100.0}}}}
+        calls = []
+
+        def blocked(url):
+            calls.append(url)
+            raise deals.http.requests.HTTPError("HTTP 403")
+        orig = deals.http.get_text
+        deals.http.get_text = blocked
+        try:
+            out, errors = deals.lookup(cfg, report)
+        finally:
+            deals.http.get_text = orig
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(errors, ["bloqué par la vérification anti-robot (403)"])
+        self.assertEqual(out, {})
+
+
 class StoreRuns(unittest.TestCase):
     def test_migrates_v1_database(self):
         with tempfile.TemporaryDirectory() as tmp:

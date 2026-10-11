@@ -58,27 +58,27 @@ Pour ajouter un composant :
 2. Copie les URL dans `config.yaml`.
 3. Vérifie le résultat avec `--dry-run`.
 
-## GitHub Actions
-- **Déclenchements** : le workflow `.github/workflows/prixpc.yml` tourne à 6 h 05 et 7 h 05 UTC, puis à 16 h 05 et 17 h 05 UTC. Celui qui tombe à 8 h ou 18 h heure de Paris envoie le récap. L'autre s'arrête aussitôt, avant même d'installer les dépendances. Le cas est le même été comme hiver.
-- **Lancement manuel** : *Actions* → *prix-pc* → *Run workflow*. On choisit alors :
-  - le créneau ;
-  - `force`, pour refaire un créneau déjà envoyé ;
-  - `mention`, à décocher pour un test.
+## Exécution sur le serveur Oracle
+- **Emplacement** : le projet tourne sur `ubuntu@141.253.101.226`, dans `~/PrixPC`, avec un environnement Python dans `.venv`. La base est `data/prixpc.db` et le journal `logs/cron.log`.
+- **Crons** : le serveur est en UTC. Les crons tirent à 6 h 05 et 7 h 05 UTC, puis à 16 h 05 et 17 h 05 UTC. Le script ne travaille que si l'heure de Paris tombe dans un créneau (8 h-13 h ou 18 h-23 h) et que ce créneau n'a pas déjà été envoyé. Le récap part donc à 8 h 05 et 18 h 05 heure de Paris, été comme hiver, sans retouche.
+- **Secrets** : `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` et `DISCORD_MENTION_ID` sont dans `~/PrixPC/.env` (droits 600).
+- **Déployer une modification** depuis ce dossier :
+  ```bash
+  rsync -az --exclude .git --exclude data --exclude logs --exclude .venv --exclude .env --exclude __pycache__ \
+    -e "ssh -i ~/.ssh/id_ed25519" ./ ubuntu@141.253.101.226:PrixPC/
+  ```
+- **Lancer un récap à la main**, sans mention :
+  ```bash
+  ssh -i ~/.ssh/id_ed25519 ubuntu@141.253.101.226 \
+    'cd ~/PrixPC && .venv/bin/python -m prixpc.main --moment soir --force --no-mention'
+  ```
+- **Dealabs bloque l'IP du serveur** par une vérification anti-robot (403 Cloudflare). Le script essaie à chaque passage, s'arrête au premier refus et l'indique dans le pied du message. Les prix des marchands ne sont pas concernés.
 
-Secrets du repo :
-
-| Secret | Contenu |
-|---|---|
-| `DISCORD_BOT_TOKEN` + `DISCORD_CHANNEL_ID` | Le token du bot et l'ID du salon. On peut mettre `DISCORD_WEBHOOK_URL` à la place. |
-| `DISCORD_MENTION_ID` | Facultatif : l'ID Discord à mentionner. Par défaut, c'est le propriétaire du serveur. |
-
-La base SQLite (un relevé par passage, et l'historique des mentions) est conservée sur la branche `data`.
-
-En local, les mêmes variables se mettent dans `.env`, ignoré par git.
+Avant le 11/10/2026, le projet tournait sur GitHub Actions. GitHub retardait les crons de plusieurs heures, au point de les faire tomber hors créneau. La branche `data` du repo garde l'historique de cette période.
 
 ## Sources écartées
 - Materiel.net affiche les mêmes prix que LDLC (même groupe) et bloque l'IP au bout de quelques dizaines de requêtes. `--search` l'interroge encore.
-- Amazon.fr, Idealo, Fnac et PCComponentes bloquent les requêtes automatiques. Dealabs les couvre en partie.
+- Amazon.fr, Idealo, Fnac et PCComponentes bloquent les requêtes automatiques. Dealabs les couvrirait en partie, mais il bloque l'IP du serveur.
 - LeDénicheur est protégé par un défi Cloudflare.
 - PCPartPicker charge ses prix en JavaScript et interdit le scraping.
 

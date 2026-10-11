@@ -69,9 +69,10 @@ def lookup(cfg, report, since_ts=None, now=None):
     since = (datetime.fromtimestamp(since_ts, timezone.utc) if since_ts else now - timedelta(hours=24))
     oldest = now - timedelta(days=cfg_deals.get("history_days", 90))
     out, errors = {}, []
+    blocked = False
     for pid, part in report["parts"].items():
         specs = cfg["parts"][pid].get("dealabs")
-        if not specs:
+        if not specs or blocked:
             continue
         ref = part["trend"]["now"]
         found = {}
@@ -80,11 +81,18 @@ def lookup(cfg, report, since_ts=None, now=None):
             try:
                 page = http.get_text(SEARCH.format(quote_plus(spec["q"])))
             except Exception as e:  # noqa: BLE001 — Dealabs indisponible : le récap part quand même
+                if "403" in str(e):
+                    # vérification anti-robot (Cloudflare) sur l'IP : inutile d'insister ce passage-ci
+                    errors.append("bloqué par la vérification anti-robot (403)")
+                    blocked = True
+                    break
                 errors.append(f"{spec['q']}: {type(e).__name__}")
                 continue
             for d in parse_search(page):
                 if d["when"] >= oldest and relevant(d, spec, cfg_deals, ref):
                     found[d["id"]] = d
+        if blocked:
+            break
         deals = sorted(found.values(), key=lambda d: d["price"])
         out[pid] = {
             "active": [d for d in deals if not d["expired"] and (ref is None or d["price"] < ref)],
