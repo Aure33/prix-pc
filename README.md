@@ -21,8 +21,10 @@ Le processeur X3D compte autant que la carte graphique pour tenir les fps **mini
 - **Le processeur fixe la plateforme.** Les Ryzen 7000 et 9000 (9800X3D, 7500F…) utilisent le socket **AM5**. Il leur faut une carte mère AM5 (B650, B850, X670, X870) et de la **DDR5**. Pas de DDR4, et pas de carte mère Intel.
 - **La carte graphique est indépendante du processeur.** Une Radeon (AMD) ou une GeForce (Nvidia) fonctionne avec n'importe quel processeur, car le port PCIe est standard. Les configs Radeon et GeForce ne diffèrent donc que par la carte graphique.
 - **Pour la RAM**, il faut un kit de **2 barrettes** (2 × 16 Go) pour le double canal, idéalement en DDR5-6000 avec un profil EXPO (le XMP marche aussi en général).
-- **Pour l'alimentation**, 850 W suffisent pour toutes ces cartes (300 W environ pour une 9070 XT ou une 5070 Ti). Les modèles suivis (RM850e, A850GL) ont le connecteur 12V-2x6 des cartes récentes et des PCIe 8 broches.
-- **Pour le boîtier**, il faut vérifier la longueur maximale de carte graphique et la hauteur maximale du ventirad. Les boîtiers suivis acceptent des cartes de plus de 360 mm et des ventirads d'au moins 165 mm. Le Freezer 36 mesure 159 mm.
+- **Pour l'alimentation**, 850 W suffisent pour toutes ces cartes (300 W environ pour une 9070 XT ou une 5070 Ti). Les modèles suivis (RM850e, A850GL) ont le connecteur 12V-2x6 des cartes récentes et des PCIe 8 broches. La carte la plus gourmande en prises, la XFX Mercury 9070 XT, demande 3 prises 8 broches : la RM850e les fournit avec l'adaptateur livré.
+- **Pour le boîtier**, il faut vérifier la longueur maximale de carte graphique et la hauteur maximale du ventirad. La carte suivie la plus longue (XFX Mercury) fait 360 mm ; les boîtiers suivis acceptent au moins 392 mm (Lancool 216), jusqu'à 416 mm (Pop 2 Air). Les ventirads font au plus 159 mm (Freezer 36) ; les boîtiers acceptent au moins 170 mm.
+- **À ne pas prendre par erreur** en remplaçant une pièce : de la DDR4, une carte mère « B850M » (micro-ATX), « B850I » ou ITX, une carte mère ou graphique « PZ » / « BTF » (prises à l'arrière, il faut le boîtier qui va avec), un SSD au format 2230 (pour consoles portables), un processeur sans « X3D » si l'objectif 120 fps minimum compte.
+- **Processeur « tray »** (sans boîte) : même puce, aucun problème de compatibilité, mais pas de boîte et une garantie assurée par le vendeur plutôt que par AMD.
 - **Pour ajouter un composant**, vérifie ces points sur sa fiche.
 
 ## Ce que contient le récap
