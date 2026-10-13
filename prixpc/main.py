@@ -102,6 +102,9 @@ def main():
                     help="auto : matin entre 8 h et 13 h, soir entre 18 h et 23 h (heure de Paris)")
     ap.add_argument("--force", action="store_true", help="refait le créneau même s'il a déjà été envoyé")
     ap.add_argument("--dry-run", action="store_true", help="affiche le récap sans l'envoyer ni l'enregistrer")
+    ap.add_argument("--preview", action="store_true",
+                    help="envoie un récap d'aperçu sur Discord sans l'enregistrer : ne compte ni pour le matin "
+                         "ni pour le soir, pas de mention")
     ap.add_argument("--no-mention", action="store_true",
                     help="n'envoie pas de mention (et ne la compte pas comme faite) : pour les tests")
     ap.add_argument("--check", metavar="URL", help="teste la lecture d'une fiche produit")
@@ -123,10 +126,16 @@ def main():
         return
 
     now = datetime.now(slot.PARIS)
-    moment, reason = slot.resolve(args.db, args.moment, args.force or args.dry_run, now)
-    print(f"[créneau] {reason}")
-    if moment is None:
-        return
+    if args.preview:
+        args.no_mention = True
+        moment = args.moment if args.moment != "auto" else ("soir" if now.hour >= 13 else "matin")
+        print(f"[créneau] aperçu (calculé comme le récap du {moment}, non enregistré)")
+    else:
+        moment, reason = slot.resolve(args.db, args.moment, args.force or args.dry_run, now)
+        print(f"[créneau] {reason}")
+        if moment is None:
+            return
+    keep = not (args.dry_run or args.preview)
 
     cfg = load_config(args.config)
     today = now.date().isoformat()
@@ -147,7 +156,7 @@ def main():
     print(f"[dealabs] {sum(len(d['active']) for d in by_part.values())} deal(s) actif(s) moins cher(s), "
           f"{sum(len(d['new']) for d in by_part.values())} nouveau(x)"
           + (f", erreurs : {deal_errors}" if deal_errors else ""))
-    if not args.dry_run:
+    if keep:
         store.commit()
 
     due = [] if args.no_mention else analyze.pings_due(report, store.last_ping, run_ts, cfg)
@@ -165,8 +174,11 @@ def main():
             f.write(png)
         print(f"[graphique] {path}")
 
-    notify.send(notify.build_embed(report, deal_errors), content, mention_id, png, args.dry_run)
-    if content and not args.dry_run:
+    embed = notify.build_embed(report, deal_errors)
+    if args.preview:
+        embed["title"] = embed["title"].rsplit(" · ", 1)[0] + " · aperçu"
+    notify.send(embed, content, mention_id, png, args.dry_run)
+    if content and keep:
         for pid, price in due:
             store.add_ping(pid, run_ts, price)
         store.commit()

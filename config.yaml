@@ -182,7 +182,6 @@ parts:
           - https://www.alternate.fr/AMD/Ryzen-7-7800X3D-4-2-GHz-5-0-GHz-Turbo-Boost-socket-AM5-processeur/html/product/1898270
           - https://www.rueducommerce.fr/p/m25078902320.html
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20016948.html
-          - https://www.ldlc.com/fiche/PB00557875.html
     dealabs: {q: "7800X3D", must: ["7800X3D"]}
 
   gpu_budget:

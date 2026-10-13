@@ -24,18 +24,6 @@ def eur(v, decimals=False):
     return f"{s} €"
 
 
-def signed(d, ref=None):
-    """▼12 € (−0,6 %) / ▲30 € / = ; None -> —."""
-    if d is None:
-        return "—"
-    if abs(d) < 0.5:
-        return "="
-    s = f"{'▼' if d < 0 else '▲'}{eur(abs(d))}"
-    if ref:
-        s += f" ({'−' if d < 0 else '+'}{abs(d) / ref * 100:.1f} %)".replace(".", ",")
-    return s
-
-
 def pct(v):
     return f"{v:.0f}" if abs(v) >= 10 else f"{v:.1f}".replace(".", ",")
 
@@ -63,10 +51,17 @@ def _model(name, url=""):
     return name[:80]
 
 
-def _dot(total, budget):
-    if total is None:
-        return "⚪"
-    return "🟢" if total <= budget else "🟠" if total <= budget * 1.1 else "🔴"
+def change(d, since="qu'hier"):
+    """Variation en mots : « 📉 12 € de moins qu'hier » ; None si rien n'a bougé."""
+    if d is None or abs(d) < 0.5:
+        return None
+    return f"📉 {eur(abs(d))} de moins {since}" if d < 0 else f"📈 {eur(abs(d))} de plus {since}"
+
+
+def _informative(model, label):
+    """Le nom de la fiche apporte-t-il quelque chose au nom du produit ? (sinon on ne le répète pas)"""
+    words = lambda x: set(re.findall(r"[a-z0-9]+", x.lower()))  # noqa: E731
+    return not words(label) <= words(model)
 
 
 def _who(part, n_builds):
@@ -78,26 +73,23 @@ def _header(rep):
     for b in rep["builds"]:
         t = b["trend"]
         if t["now"] is None:
-            lines.append(f"⚪ **{b['title']}** : incomplet (une pièce sans prix lisible)")
+            lines.append(f"**{b['title']}** : prix incomplet aujourd'hui (une pièce illisible)")
             continue
-        gap = t["now"] - b["budget"]
-        line = (f"{_dot(t['now'], b['budget'])} **{b['title']}** · **{eur(t['now'])}** · "
-                + (f"{eur(-gap)} de marge" if gap <= 0 else f"+{eur(gap)} vs budget"))
+        notes = []
         if rep["history_days"] > 1:
-            line += f" · hier {signed(t['d1'])}"
             if t["new_low"]:
-                line += " · 🏆 plus bas suivi"
-            elif t["low"] is not None:
-                line += f" · plus bas {eur(t['low'])}"
-        if b["since_morning"] is not None:
-            line += f" · ce matin {signed(b['since_morning'])}"
-        lines.append(line)
+                notes.append("🏆 son prix le plus bas depuis le début du suivi")
+            else:
+                moves = [x for x in (change(t["d1"]), change(b["since_morning"], "qu'à 8 h")) if x]
+                notes += moves or ["prix stable"]
+        ok = "✅ " if t["now"] <= b["budget"] else ""
+        lines.append(f"{ok}**{b['title']}** : **{eur(t['now'])}**" + (" — " + " · ".join(notes) if notes else ""))
     if rep["history_days"] < 7:
         first = date.fromisoformat(rep["today"]) + timedelta(days=7 - rep["history_days"])
         has_deals = any(p.get("deals") for p in rep["parts"].values())
-        lines.append(f"\nHistorique en construction (jour {rep['history_days']}/7) : les conseils basés sur "
-                     f"nos relevés démarrent le {first.day:02d}/{first.month:02d}."
-                     + (" Dealabs donne déjà un repère." if has_deals else ""))
+        lines.append(f"\n*Conseils d'achat à partir du {first.day:02d}/{first.month:02d}, "
+                     f"quand il y aura 7 jours de relevés.*"
+                     + (" *Dealabs donne déjà un repère.*" if has_deals else ""))
     return "\n".join(lines)
 
 
@@ -138,29 +130,31 @@ def _advice_lines(rep):
 def _part_field(p, moment):
     b, t = p["best"], p["trend"]
     if b is None:
-        value = (f"Aucune fiche lisible · dernier prix connu {eur(t['now'])}" if p["stale"]
-                 else "Aucune fiche lisible")
+        value = (f"Fiches illisibles aujourd'hui · dernier prix connu : {eur(t['now'])}" if p["stale"]
+                 else "Fiches illisibles aujourd'hui")
         return {"name": f"{p['slot']} · {p['label']}"[:256], "value": value}
     first = f"**{eur(b['price'], True)}** chez [{b['merchant']}]({b['url']})"
+    notes = [x for x in (change(t["d1"]),
+                         change(p["since_morning"], "qu'à 8 h") if moment == "soir" else None) if x]
+    if t["new_low"] and t["n_days"] >= 3:
+        notes.insert(0, "🏆 plus bas depuis le début du suivi")
+    lines = [first + (" — " + " · ".join(notes) if notes else "")]
     if b["rupture"]:
-        first += " ⚠️ rupture partout"
-    stats = []
-    if t["d1"] is not None:
-        stats.append(f"hier {signed(t['d1'])}")
-    if moment == "soir" and p["since_morning"] is not None and abs(p["since_morning"]) >= 0.5:
-        stats.append(f"ce matin {signed(p['since_morning'])}")
-    if t["low"] is not None:
-        stats.append("🏆 plus bas suivi" if t["new_low"] else f"plus bas {eur(t['low'], True)}")
-    lines = [first + (" · " + " · ".join(stats) if stats else "")]
+        lines.append("⚠️ en rupture chez tous les marchands suivis")
     if b.get("name"):
-        lines.append(_model(b["name"], b["url"]))
+        model = _model(b["name"], b["url"])
+        if _informative(model, b["product"]):
+            lines.append(f"Modèle : {model}")
+    if t["low"] is not None and t["now"] is not None and t["now"] > t["low"] * 1.01:
+        d = date.fromisoformat(t["low_day"])
+        lines.append(f"Plus bas vu : {eur(t['low'], True)} le {d.day:02d}/{d.month:02d}")
     low = (p.get("deals") or {}).get("low")
     if low and low["price"] < b["price"]:
         d = low["when"]
-        lines.append(f"Dealabs 90 j : plus bas [{eur(low['price'], True)}]({low['url']}) "
+        lines.append(f"Plus bas sur Dealabs (90 j) : [{eur(low['price'], True)}]({low['url']}) "
                      f"chez {low['merchant'] or '?'} le {d.day:02d}/{d.month:02d}")
     if p["switched_from"]:
-        lines.append(f"↔ passe devant {p['switched_from']}")
+        lines.append(f"↔ moins cher aujourd'hui que {p['switched_from']}")
     return {"name": f"{p['slot']} · {b['product']}"[:256], "value": _join(lines)}
 
 
@@ -169,9 +163,9 @@ def _moves(rep):
     for p in rep["parts"].values():
         t, b = p["trend"], p["best"]
         if p["notable"] and b:
-            arrow = "🔻" if t["d1"] < 0 else "🔺"
-            lines.append(f"{arrow} {p['slot']} {p['label']} : {signed(t['d1'], t['prev'])} → "
-                         f"{eur(b['price'], True)} chez {b['merchant']}")
+            pct_txt = pct(abs(t["d1"]) / t["prev"] * 100)
+            lines.append(f"{change(t['d1'])} sur {p['slot']} {p['label']} ({pct_txt} %), "
+                         f"maintenant {eur(b['price'], True)} chez {b['merchant']}")
         for name in p["ruptures"]:
             lines.append(f"❌ {name} : en rupture chez tous les marchands suivis")
     return lines
@@ -209,8 +203,6 @@ def _refs(rep):
         if not b:
             continue
         line = f"• [{r['name'][:70]}]({b['url']}) : **{eur(b['price'])}**"
-        if r["trend"]["d1"]:
-            line += f" ({signed(r['trend']['d1'])})"
         total = totals.get(r.get("build"))
         if total:
             diff = b["price"] - total
@@ -239,7 +231,10 @@ def build_embed(rep, deal_errors=()):
     best_gap = min(gaps) if gaps else None
     color = (RED if best_gap is None else GREEN if best_gap <= 0
              else ORANGE if best_gap <= 0.1 * rep["builds"][0]["budget"] else RED)
-    fields = [{"name": "Conseils d'achat", "value": _join(_advice_lines(rep))}]
+    advice = _advice_lines(rep)
+    # tant que l'historique est trop court, l'en-tête dit déjà quand les conseils arrivent
+    quiet = rep["history_days"] < 7 and not any(p["advice"].get("level") for p in rep["parts"].values())
+    fields = [] if quiet else [{"name": "Conseils d'achat", "value": _join(advice)}]
     fields += [_part_field(p, rep["moment"]) for p in rep["parts"].values()]
     moves = _moves(rep)
     if moves:
@@ -264,10 +259,10 @@ def build_embed(rep, deal_errors=()):
 
 
 def _fit(embed):
-    """Allège l'embed s'il dépasse la limite : références, puis lignes Dealabs 90 j, puis modèles, puis deals."""
+    """Allège l'embed s'il dépasse la limite : références, puis lignes Dealabs, puis détails des pièces, puis deals."""
     steps = [
         lambda f: None if f["name"] == "PC montés équivalents" else f,
-        lambda f: {**f, "value": "\n".join(l for l in f["value"].split("\n") if not l.startswith("Dealabs 90 j"))},
+        lambda f: {**f, "value": "\n".join(l for l in f["value"].split("\n") if not l.startswith("Plus bas sur Dealabs"))},
         lambda f: f if " · " not in f["name"] else {**f, "value": f["value"].split("\n")[0]},
         lambda f: None if f["name"] == "Dealabs" else f,
     ]

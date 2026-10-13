@@ -142,8 +142,10 @@ class Embed(unittest.TestCase):
     def test_formatting(self):
         self.assertEqual(notify.eur(1234.5, True), "1 234,50 €")
         self.assertEqual(notify.eur(1234.4), "1 234 €")
-        self.assertEqual(notify.signed(-12, 1000), "▼12 € (−1,2 %)")
-        self.assertEqual(notify.signed(None), "—")
+        self.assertEqual(notify.change(-12), "📉 12 € de moins qu'hier")
+        self.assertEqual(notify.change(30, "qu'à 8 h"), "📈 30 € de plus qu'à 8 h")
+        self.assertIsNone(notify.change(0.2))
+        self.assertIsNone(notify.change(None))
 
     def test_model_name(self):
         url = "https://www.alternate.fr/NZXT/H5-Flow-v2-boîtier-midi-tower/html/product/100069460"
@@ -155,8 +157,8 @@ class Embed(unittest.TestCase):
         rep = full_report()
         e = notify.build_embed(rep)
         self.assertIn("vendredi 30 octobre · 8 h", e["title"])
-        self.assertIn("**A** · **970 €** · 30 € de marge", e["description"])
-        self.assertIn("**B** · **1 020 €** · 80 € de marge", e["description"])
+        self.assertIn("✅ **A** : **970 €** — 🏆 son prix le plus bas depuis le début du suivi", e["description"])
+        self.assertNotIn("budget", e["description"])
         self.assertEqual(e["fields"][0]["name"], "Conseils d'achat")
         # le CPU baisse d'un euro par jour depuis 30 jours : plus bas depuis le début, −3,9 % vs moyenne
         self.assertIn("🟡 **CPU** Ryzen", e["fields"][0]["value"])
@@ -168,8 +170,22 @@ class Embed(unittest.TestCase):
     def test_first_day_message(self):
         rep = full_report(1)
         e = notify.build_embed(rep)
-        self.assertIn("Historique en construction (jour 1/7)", e["description"])
-        self.assertIn("Pas encore de signal", e["fields"][0]["value"])
+        self.assertIn("Conseils d'achat à partir du 06/10", e["description"])
+        self.assertNotIn("Conseils d'achat", [f["name"] for f in e["fields"]])
+
+    def test_quiet_part_field(self):
+        """Prix inchangé et égal à son plus bas : ni « hier = » ni « plus bas » ni modèle répété."""
+        t = {"now": 433.0, "d1": 0.0, "low": 433.0, "low_day": "2026-10-09", "new_low": False, "n_days": 5}
+        p = {"slot": "CPU", "label": "Ryzen 7 9800X3D", "trend": t, "since_morning": None, "stale": False,
+             "switched_from": None, "deals": {},
+             "best": {"price": 433.0, "merchant": "Alternate", "url": "u", "rupture": False,
+                      "product": "Ryzen 7 9800X3D", "name": "AMD Ryzen™ 7 9800X3D socket AM5"}}
+        self.assertEqual(notify._part_field(p, "matin")["value"], "**433 €** chez [Alternate](u)")
+        p["trend"] = dict(t, now=450.0, d1=17.0)
+        p["best"] = dict(p["best"], price=450.0, name="Sapphire Pulse", product="Radeon RX 9070 XT")
+        self.assertEqual(notify._part_field(p, "matin")["value"],
+                         "**450 €** chez [Alternate](u) — 📈 17 € de plus qu'hier\n"
+                         "Modèle : Sapphire Pulse\nPlus bas vu : 433 € le 09/10")
 
     def test_stays_under_discord_limits(self):
         rep = full_report()

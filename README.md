@@ -24,13 +24,17 @@ Le processeur X3D compte autant que la carte graphique pour tenir les fps **mini
 - **Pour ajouter un composant**, vérifie ces points sur sa fiche.
 
 ## Ce que contient le récap
-- **En-tête** : une ligne par config, avec un indicateur de couleur (🟢 sous le budget, 🟠 jusqu'à 10 % au-dessus, 🔴 au-delà), le total, l'écart au budget, la variation sur la veille (et depuis ce matin à 18 h) et le plus bas suivi.
+- **En-tête** : une ligne par config, avec son total et ce qui a changé en mots (« 📉 12 € de moins qu'hier », « 📈 5 € de plus qu'à 8 h », « prix stable » ou « 🏆 son prix le plus bas depuis le début du suivi »). Un ✅ s'affiche quand la config passe sous le budget.
 - **Conseils d'achat**, pièce par pièce. Ce sont des constats, pas des prédictions :
   - 🟢 **Achat conseillé** : au plus bas depuis au moins 14 jours **et** au moins 5 % sous la moyenne des 30 derniers jours, **ou** un deal Dealabs actif au moins 5 % moins cher que nos marchands.
   - 🟡 **Bon prix** : au plus bas depuis au moins 7 jours, ou au moins 3 % sous la moyenne sur 30 jours.
   - 🔴 **Plutôt attendre** : au moins 5 % au-dessus du plus bas des 30 derniers jours.
   - Il faut 7 jours de relevés avant que les conseils basés sur l'historique apparaissent. Les deals Dealabs comptent dès le premier jour.
-- **Une case par pièce** : le meilleur prix en stock, le marchand avec un lien, le modèle exact et les variations. On y trouve aussi le **plus bas vu sur Dealabs en 90 jours**, qui sert de repère avant que notre propre historique existe.
+- **Une case par pièce** :
+  - le meilleur prix en stock et le marchand, avec un lien ;
+  - ce qui a changé, seulement si quelque chose a bougé ;
+  - le modèle exact, sauf s'il répète le nom de la pièce ;
+  - le plus bas vu, seulement si le prix actuel est au-dessus.
 - **Mouvements** : les baisses et hausses notables, et les ruptures.
 - **Dealabs** : les autres deals actifs moins chers et les nouveaux deals. Dealabs couvre aussi Amazon, Cdiscount et la Fnac, que le script ne peut pas lire directement.
 - **PC montés équivalents**, comparés à la config en pièces.
@@ -71,6 +75,10 @@ Pour ajouter un composant :
   ```bash
   ssh -i ~/.ssh/id_ed25519 ubuntu@141.253.101.226 \
     'cd ~/PrixPC && .venv/bin/python -m prixpc.main --moment soir --force --no-mention'
+  ```
+- **Envoyer un aperçu**, qui ne compte ni pour le matin ni pour le soir, n'enregistre rien et n'envoie pas de mention :
+  ```bash
+  ssh -i ~/.ssh/id_ed25519 ubuntu@141.253.101.226 'cd ~/PrixPC && .venv/bin/python -m prixpc.main --preview'
   ```
 - **Dealabs bloque l'IP du serveur** par une vérification anti-robot (403 Cloudflare). Le script essaie à chaque passage, s'arrête au premier refus et l'indique dans le pied du message. Les prix des marchands ne sont pas concernés.
 
