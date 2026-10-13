@@ -238,3 +238,20 @@ reference:
     build: GeForce
     offers:
       - https://www.rueducommerce.fr/p/m26039478326.html
+
+# codes promo et offres des marchands suivis (pages Poulpeo), joints au récap dans codes-promo.md
+promos:
+  pages:
+    LDLC: https://www.poulpeo.com/reductions-ldlc.htm
+    TopAchat: https://www.poulpeo.com/reductions-topachat.htm
+    Alternate: https://www.poulpeo.com/reductions-alternate.htm
+    Rue du Commerce: https://www.poulpeo.com/reductions-rue-du-commerce.htm
+  # « utile pour ta config » : valable sur tout le site…
+  site_wide: ["totalité du site", "ensemble du site", "tout le site", "frais d'envoi", "frais de port", "livraison"]
+  # … ou sur des composants
+  components: ["composant", "carte graphique", "cartes graphiques", "processeur", "mémoire", "RAM ", "SSD",
+               "carte mère", "cartes mères", "alimentation", "boîtier", "ventirad", "AMD", "Ryzen", "Radeon",
+               "GeForce", "RTX", "Corsair", "Kingston", "Gigabyte", "ASRock", "MSI", "PC personnalisé"]
+  # même si un mot utile apparaît : PC tout montés, périphériques, reconditionné, smartphones…
+  exclude: ["PC Gamer", "PC portable", "reconditionné", "périphérique", "smartphone", "Lego", "écran",
+            "moniteur", "imprimante"]

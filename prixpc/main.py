@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 
 import yaml
 
-from prixpc import analyze, deals, notify, scrape, search, slot
+from prixpc import analyze, deals, notify, promos, scrape, search, slot
 from prixpc.store import Store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -159,6 +159,11 @@ def main():
     if keep:
         store.commit()
 
+    promo_offers = promos.collect(cfg, now)
+    promos_md = promos.markdown(promo_offers, now) if promo_offers else None
+    print("[codes promo] " + ", ".join(f"{m} : {len(p['useful'])} utile(s)" + (" (illisible)" if p["error"] else "")
+                                         for m, p in promo_offers.items()))
+
     due = [] if args.no_mention else analyze.pings_due(report, store.last_ping, run_ts, cfg)
     mention_id = notify.resolve_mention_id() if due else None
     content = notify.mention_text(report, due, mention_id)
@@ -173,11 +178,16 @@ def main():
         with open(path, "wb") as f:
             f.write(png)
         print(f"[graphique] {path}")
+    if promos_md and args.dry_run:
+        path = os.path.join(os.path.dirname(args.db), notify.PROMOS_NAME)
+        with open(path, "w") as f:
+            f.write(promos_md)
+        print(f"[codes promo] {path}")
 
-    embed = notify.build_embed(report, deal_errors)
+    embed = notify.build_embed(report, deal_errors, promos.summary(promo_offers, now))
     if args.preview:
         embed["title"] = embed["title"].rsplit(" · ", 1)[0] + " · aperçu"
-    notify.send(embed, content, mention_id, png, args.dry_run)
+    notify.send(embed, content, mention_id, png, args.dry_run, promos_md)
     if content and keep:
         for pid, price in due:
             store.add_ping(pid, run_ts, price)

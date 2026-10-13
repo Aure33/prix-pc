@@ -167,6 +167,11 @@ class Embed(unittest.TestCase):
         self.assertIn("PC montés équivalents", names)
         self.assertEqual(e["color"], notify.GREEN)
 
+    def test_promo_field(self):
+        e = notify.build_embed(full_report(), promo_line="🎟️ 2 offres utiles : 2 chez TopAchat")
+        self.assertIn({"name": "Codes promo", "value": "🎟️ 2 offres utiles : 2 chez TopAchat"}, e["fields"])
+        self.assertNotIn("Codes promo", [f["name"] for f in notify.build_embed(full_report())["fields"]])
+
     def test_first_day_message(self):
         rep = full_report(1)
         e = notify.build_embed(rep)
@@ -211,3 +216,84 @@ class Chart(unittest.TestCase):
         self.assertIsNone(chart.render(full_report(1)))
         png = chart.render(full_report())
         self.assertTrue(png.startswith(b"\x89PNG"))
+
+
+class Promos(unittest.TestCase):
+    CFG = {"site_wide": ["livraison", "totalité du site"], "components": ["composant", "cartes graphiques", "Corsair"],
+           "exclude": ["PC Gamer", "périphérique"]}
+
+    def offers(self, now):
+        from prixpc import promos
+        with open(os.path.join(FIX, "poulpeo_topachat.html")) as f:
+            return promos.parse(f.read(), now)
+
+    def test_parse_real_page(self):
+        from prixpc import promos
+        now = datetime(2026, 10, 13, 15, tzinfo=slot.PARIS)
+        offers = self.offers(now)
+        self.assertEqual(len(offers), 21)  # 22 offres, moins le cashback Poulpeo
+        rm850 = [o for o in offers if "RM850x" in o["name"]][0]
+        self.assertTrue(rm850["is_code"])
+        self.assertEqual(rm850["code_end"], "EIA")
+        self.assertEqual(rm850["until"].date().isoformat(), "2026-10-18")
+        self.assertTrue(rm850["url"].endswith("#offer-" + rm850["id"]))
+        useful = [o["name"] for o in offers if promos.useful(o, self.CFG)]
+        self.assertIn("Livraison offerte dès 100 € d'achat", useful)
+        self.assertIn("50€ de réduc sur les cartes graphiques ASRock", useful)
+        self.assertFalse(any("PC Gamer" in n or "Elgato" in n for n in useful))
+        self.assertFalse(any("62,99" in n for n in useful))  # vitrine « dès 62,99 € », pas une réduction
+
+    def test_expired_dropped(self):
+        later = datetime(2026, 10, 20, tzinfo=slot.PARIS)
+        self.assertFalse(any("RM850x" in o["name"] for o in self.offers(later)))
+
+    def test_markdown_and_summary(self):
+        from prixpc import promos
+        now = datetime(2026, 10, 17, 9, tzinfo=slot.PARIS)
+        offers = self.offers(now)
+        res = {"TopAchat": {"useful": [o for o in offers if promos.useful(o, self.CFG)],
+                            "other": [o for o in offers if not promos.useful(o, self.CFG)], "error": None, "page": "p"},
+               "Alternate": {"useful": [], "other": [], "error": "HTTPError: HTTP 403", "page": "p2"}}
+        md = promos.markdown(res, now)
+        self.assertIn("## TopAchat", md)
+        self.assertIn("⏰ **expire demain**", md)  # codes Corsair valables jusqu'au 18/10
+        self.assertIn("code finissant par « …EIA »", md)
+        self.assertIn("Page des offres illisible", md)
+        line = promos.summary(res, now)
+        self.assertIn("chez TopAchat", line)
+        self.assertIn("d'ici demain", line)
+        self.assertIn("illisible : Alternate", line)
+
+    def test_clean_titles(self):
+        from prixpc import promos
+        self.assertEqual(promos.clean("Offre à saisir ! Frais d'envoi à domicile OFFERTS - Faut-il attendre ?"),
+                         "Frais d'envoi à domicile OFFERTS")
+        self.assertEqual(promos.clean("Code promo Top Achat : 50€ de réduc sur les cartes graphiques ASRock, "
+                                      "n'hésitez pas à en bénéficier !"), "50€ de réduc sur les cartes graphiques ASRock")
+        self.assertEqual(promos.clean("25€ de réduc sur le composant Corsair HX1000i - 1000W"),
+                         "25€ de réduc sur le composant Corsair HX1000i - 1000W")
+
+
+class MainSmoke(unittest.TestCase):
+    """main() de bout en bout, réseau simulé : attrape les erreurs de branchement."""
+
+    def test_dry_run_end_to_end(self):
+        import sys
+        from unittest import mock
+        from prixpc import main as m
+        cfg = m.load_config(os.path.join(os.path.dirname(FIX), "..", "config.yaml"))
+        rows = [{"ts": 0, "slot": s, "product": p, "merchant": "Alternate", "url": u, "name": "Fiche",
+                 "price": 100.0, "in_stock": True, "error": None} for s, p, u in m.offers(cfg)]
+        sent = {}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(m, "collect", return_value=rows), \
+                mock.patch.object(m.deals, "lookup", return_value=({}, [])), \
+                mock.patch.object(m.promos, "collect", return_value={
+                    "TopAchat": {"useful": [], "other": [], "error": None, "page": "p"}}), \
+                mock.patch.object(m.notify, "send", side_effect=lambda *a, **k: sent.update(args=a)), \
+                mock.patch.object(sys, "argv", ["prixpc", "--moment", "matin", "--dry-run",
+                                                "--db", os.path.join(tmp, "t.db")]):
+            m.main()
+        embed, promos_md = sent["args"][0], sent["args"][5]
+        self.assertIn("8 h", embed["title"])
+        self.assertIn("## TopAchat", promos_md)

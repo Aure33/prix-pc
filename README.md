@@ -37,12 +37,22 @@ Le processeur X3D compte autant que la carte graphique pour tenir les fps **mini
   - le plus bas vu, seulement si le prix actuel est au-dessus.
 - **Mouvements** : les baisses et hausses notables, et les ruptures.
 - **Dealabs** : les autres deals actifs moins chers et les nouveaux deals. Dealabs couvre aussi Amazon, Cdiscount et la Fnac, que le script ne peut pas lire directement.
+- **Codes promo** : une ligne résume les offres utiles des 4 marchands. Le détail est dans le fichier joint `codes-promo.md` (voir plus bas).
 - **PC montés équivalents**, comparés à la config en pièces.
 - **Graphique** des totaux et de chaque pièce sur 30 jours, à partir de 2 jours d'historique.
 - **Pied de message** : les fiches lues, les échecs, et les fiches à remplacer (en erreur 3 passages de suite).
 
 ### La mention Discord
 Quand une pièce passe en 🟢, le bot mentionne le propriétaire du serveur, ou l'ID du secret `DISCORD_MENTION_ID` s'il est défini. Il ne mentionne pas deux fois la même pièce en moins de 72 h, sauf si le prix a encore baissé d'au moins 2 %.
+
+## Codes promo
+- **Recherche** : à chaque récap, le script lit la page de chaque marchand sur Poulpeo. Les URL se règlent dans `config.yaml`, section `promos`.
+- **Le fichier joint `codes-promo.md`** contient, pour chaque marchand :
+  - d'abord les offres **utiles pour ta config** : valables sur tout le site (livraison, « −5 % sur tout le site ») ou sur des composants (cartes graphiques, alimentations…), avec leur type (code ou offre sans code), leur description, leur date de fin (⏰ si elle tombe aujourd'hui ou demain) et un lien ;
+  - ensuite les autres offres du site, en une ligne chacune.
+- **Limite** : Poulpeo masque le code complet et ne le révèle qu'au clic. Le fichier n'en donne que la fin (« …EIA ») et le lien « voir le code », qui l'affiche en 1 clic.
+- **Avant de valider** : vérifie toujours le code dans le panier, car il peut exclure la marketplace ou certaines marques.
+- **Ce qui est jugé utile** se règle avec les listes `site_wide`, `components` et `exclude` de la section `promos`.
 
 ## Comment le prix est choisi
 Une **pièce** contient des **produits équivalents**, et chaque produit plusieurs **offres** : des URL de fiches chez différents marchands, éventuellement pour plusieurs modèles de la même puce. Le prix d'une pièce est celui de l'offre la moins chère **en stock**. Une offre en rupture est ignorée tant qu'une autre est disponible.

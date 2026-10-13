@@ -12,6 +12,7 @@ MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août
 GREEN, ORANGE, RED = 0x2ECC71, 0xF1C40F, 0xE74C3C
 EMBED_MAX = 5900  # Discord refuse au-delà de 6000 caractères par message
 CHART_NAME = "prix.png"
+PROMOS_NAME = "codes-promo.md"
 
 
 def eur(v, decimals=False):
@@ -226,7 +227,7 @@ def _size(embed):
             + sum(len(f["name"]) + len(f["value"]) for f in embed["fields"]))
 
 
-def build_embed(rep, deal_errors=()):
+def build_embed(rep, deal_errors=(), promo_line=None):
     gaps = [b["trend"]["now"] - b["budget"] for b in rep["builds"] if b["trend"]["now"] is not None]
     best_gap = min(gaps) if gaps else None
     color = (RED if best_gap is None else GREEN if best_gap <= 0
@@ -235,6 +236,8 @@ def build_embed(rep, deal_errors=()):
     # tant que l'historique est trop court, l'en-tête dit déjà quand les conseils arrivent
     quiet = rep["history_days"] < 7 and not any(p["advice"].get("level") for p in rep["parts"].values())
     fields = [] if quiet else [{"name": "Conseils d'achat", "value": _join(advice)}]
+    if promo_line:
+        fields.append({"name": "Codes promo", "value": promo_line[:1024]})
     fields += [_part_field(p, rep["moment"]) for p in rep["parts"].values()]
     moves = _moves(rep)
     if moves:
@@ -314,13 +317,18 @@ def resolve_mention_id():
         return None
 
 
-def send(embed, content=None, mention_id=None, png=None, dry_run=False):
+def send(embed, content=None, mention_id=None, png=None, dry_run=False, promos_md=None):
     payload = {"embeds": [embed], "allowed_mentions": {"users": [mention_id]} if mention_id else {"parse": []}}
     if content:
         payload["content"] = content
+    files = []
     if png:
         embed["image"] = {"url": f"attachment://{CHART_NAME}"}
-        payload["attachments"] = [{"id": 0, "filename": CHART_NAME}]
+        files.append((CHART_NAME, png, "image/png"))
+    if promos_md:
+        files.append((PROMOS_NAME, promos_md.encode("utf-8"), "text/markdown"))
+    if files:
+        payload["attachments"] = [{"id": i, "filename": name} for i, (name, _, _) in enumerate(files)]
     target = _target()
     if dry_run or not target:
         if not dry_run:
@@ -328,7 +336,7 @@ def send(embed, content=None, mention_id=None, png=None, dry_run=False):
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return
     url, headers = target
-    if png:
-        http.post_multipart(url, payload, [(CHART_NAME, png, "image/png")], headers)
+    if files:
+        http.post_multipart(url, payload, files, headers)
     else:
         http.post_json(url, payload, headers)
