@@ -1,6 +1,8 @@
 # prix-pc
 
-Le script suit le prix de trois configs de PC gamer (tour seule, objectif 120 fps minimum pour environ 2 000 €) chez LDLC, TopAchat, Alternate et Rue du Commerce, ainsi que sur Dealabs. Il poste un récap sur Discord tous les jours à **8 h** et à **18 h**, heure de Paris.
+Le script suit le prix de trois configs de PC gamer (tour seule, objectif 120 fps minimum pour environ 2 000 €) chez LDLC, TopAchat, Alternate, Rue du Commerce et Amazon.fr, ainsi que sur Dealabs. Il compare aussi ces prix à ceux de marchands européens qui livrent en France (Amazon Allemagne, Espagne et Italie, Jacob, Arlt). Il poste un récap sur Discord tous les jours à **8 h** et à **18 h**, heure de Paris.
+
+Le récap a deux pages, qu'on change avec les boutons **◀ France** et **Étranger ▶** sous le message.
 
 ## Les trois configs
 | Config | Processeur | Carte graphique | Le reste |
@@ -36,7 +38,8 @@ Le processeur X3D compte autant que la carte graphique pour tenir les fps **mini
   - le modèle exact, sauf s'il répète le nom de la pièce ;
   - le plus bas vu, seulement si le prix actuel est au-dessus.
 - **Mouvements** : les baisses et hausses notables, et les ruptures.
-- **Dealabs** : les autres deals actifs moins chers et les nouveaux deals. Dealabs couvre aussi Amazon, Cdiscount et la Fnac, que le script ne peut pas lire directement.
+- **Dealabs** : les autres deals actifs moins chers et les nouveaux deals. Dealabs couvre aussi Cdiscount, la Fnac et les vendeurs tiers d’Amazon, que le script ne lit pas directement.
+- **🌍 Étranger** : une ligne renvoie vers la page Étranger quand une pièce y est moins chère livrée en France, ou en stock alors qu'elle est en rupture en France (voir plus bas).
 - **Codes promo** : une ligne résume les offres utiles des 4 marchands. Le détail est dans le fichier joint `codes-promo.md` (voir plus bas).
 - **PC montés équivalents**, comparés à la config en pièces.
 - **Graphique** des totaux et de chaque pièce sur 30 jours, à partir de 2 jours d'historique.
@@ -44,6 +47,24 @@ Le processeur X3D compte autant que la carte graphique pour tenir les fps **mini
 
 ### La mention Discord
 Quand une pièce passe en 🟢, le bot mentionne le propriétaire du serveur, ou l'ID du secret `DISCORD_MENTION_ID` s'il est défini. Il ne mentionne pas deux fois la même pièce en moins de 72 h, sauf si le prix a encore baissé d'au moins 2 %.
+
+## Page Étranger
+- **Sites suivis** : Amazon.de, Amazon.es et Amazon.it (offres **vendues par Amazon** uniquement), Jacob.de (Trusted Shops, protection d'achat jusqu'à 20 000 €) et Arlt (chaîne allemande). Tous livrent en France.
+- **Prix comparé = prix livré en France** : `max(prix affiché, prix HT × 1,20) + livraison`.
+  - Un marchand de l'UE facture la TVA française (20 %) pour une livraison en France. Une TVA d'origine plus basse (Allemagne, 19 %) est donc corrigée à la hausse. Une TVA plus haute (Italie 22 %, Espagne 21 %) n'est jamais supposée baisser : une économie n'est jamais surestimée.
+  - Livraison : Amazon voit le serveur en France, donc la fiche affiche directement les frais pour la France ; sinon 10 € forfaitaires. Jacob : 16,99 €. Arlt : 19 €.
+- **Ce que montre la page** :
+  - 🟢 les pièces **moins chères qu'en France**, livraison comprise, d'au moins 10 € **et** 3 % (réglable dans `config.yaml`, section `abroad`) ;
+  - les **commandes groupées** : plusieurs pièces moins chères chez le même site, avec une seule livraison ;
+  - les pièces **en stock seulement à l'étranger** ;
+  - pour le reste, l'écart avec la France en une ligne par pièce.
+- **Garantie** : la garantie légale de 2 ans vaut dans toute l'UE, mais un retour se fait vers le pays du vendeur.
+- **Ajouter une fiche** : l'ASIN d'un produit (`amazon: [B0…]` dans `config.yaml`) vaut pour Amazon.fr (prix France) et pour Amazon.de, .es et .it (page Étranger). Les autres fiches étrangères vont dans la liste `abroad` du produit. Vérifie chaque fiche avec `--check`.
+- **Sites écartés** :
+  - ils bloquent le serveur (403, captcha, 429) : Mindfactory, Caseking, Computeruniverse, Galaxus, PCComponentes, Coolmod, Alza, Proshop, Cyberport, Notebooksbilliger, MediaMarkt, x-kom, Geizhals/heise, Idealo, la recherche Amazon (les fiches Amazon, elles, répondent) ;
+  - Alternate.de, .be et .nl, LDLC Espagne et Belgique : mêmes sociétés que les sites français, qui y renvoient les clients français ;
+  - Drako.it, e-tec.at et KM Computer : frais de port variables ou « à partir de », donc prix livré incertain ;
+  - les sites hors UE (Royaume-Uni, Suisse) : douane et TVA à l'import.
 
 ## Codes promo
 - **Recherche** : à chaque récap, le script lit la page de chaque marchand sur Poulpeo. Les URL se règlent dans `config.yaml`, section `promos`.
@@ -65,6 +86,7 @@ pip install -r requirements.txt
 python -m prixpc.main --moment matin --dry-run    # relève et affiche, sans envoyer ni enregistrer (graphique dans data/prix.png)
 python -m prixpc.main --check "https://www.ldlc.com/fiche/PB00664304.html"   # teste une fiche
 python -m prixpc.main --search "RX 9070 XT" --must "9070 XT"                 # cherche chez les marchands
+python -m prixpc.main --search "RX 9070 XT" --only LDLC TopAchat              # … chez certains seulement
 python -m unittest discover -s tests -t .
 ```
 Pour ajouter un composant :
@@ -90,13 +112,23 @@ Pour ajouter un composant :
   ```bash
   ssh -i ~/.ssh/id_ed25519 ubuntu@141.253.101.226 'cd ~/PrixPC && .venv/bin/python -m prixpc.main --preview'
   ```
+- **Pages du récap (boutons ◀ ▶)** : un petit bot, `python -m prixpc.pager`, tourne en continu comme service **utilisateur** (il ne touche pas aux services système des autres projets). Il remet dans le message la page enregistrée par le récap (table `pages`, gardée 30 jours). S'il est arrêté, la page France reste affichée et seul le clic échoue.
+  ```bash
+  # installation (une fois)
+  sudo loginctl enable-linger ubuntu
+  mkdir -p ~/.config/systemd/user && cp ~/PrixPC/deploy/prixpc-pager.service ~/.config/systemd/user/
+  systemctl --user daemon-reload && systemctl --user enable --now prixpc-pager
+  # état et journal ; après un déploiement : systemctl --user restart prixpc-pager
+  systemctl --user status prixpc-pager
+  journalctl --user -u prixpc-pager -n 50
+  ```
 - **Dealabs bloque l'IP du serveur** par une vérification anti-robot (403 Cloudflare). Le script essaie à chaque passage, s'arrête au premier refus et l'indique dans le pied du message. Les prix des marchands ne sont pas concernés.
 
 Avant le 11/10/2026, le projet tournait sur GitHub Actions. GitHub retardait les crons de plusieurs heures, au point de les faire tomber hors créneau. La branche `data` du repo garde l'historique de cette période.
 
 ## Sources écartées
 - Materiel.net affiche les mêmes prix que LDLC (même groupe) et bloque l'IP au bout de quelques dizaines de requêtes. `--search` l'interroge encore.
-- Amazon.fr, Idealo, Fnac et PCComponentes bloquent les requêtes automatiques. Dealabs les couvrirait en partie, mais il bloque l'IP du serveur.
+- Idealo, Fnac et PCComponentes bloquent les requêtes automatiques. Dealabs les couvrirait en partie, mais il bloque l'IP du serveur. Depuis le serveur Oracle, les fiches Amazon.fr répondent et sont suivies ; la recherche Amazon reste bloquée.
 - LeDénicheur est protégé par un défi Cloudflare.
 - PCPartPicker charge ses prix en JavaScript et interdit le scraping.
 

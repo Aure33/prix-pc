@@ -1,4 +1,6 @@
-"""Prix et disponibilité d'une fiche produit : JSON-LD schema.org, sinon microdonnées."""
+"""Prix et disponibilité d'une fiche produit : JSON-LD schema.org, sinon microdonnées.
+
+Amazon n'a pas de JSON-LD : sa fiche est lue à part (buybox, vendeur, frais de livraison)."""
 import json
 import re
 from html import unescape
@@ -12,6 +14,18 @@ META_PRICE_RE = [
     re.compile(r'<meta[^>]*property=["\']product:price:amount["\'][^>]*content=["\']([^"\']+)', re.I),
 ]
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
+MICRO_STOCK_RE = re.compile(r'itemprop=["\']availability["\'][^>]*(?:href|content)=["\']([^"\']+)', re.I)
+# Jacob : « 100 Stück verfügbar » dans le bloc de livraison de la fiche (pas dans les suggestions)
+JACOB_BLOCK_RE = re.compile(r'class="jacob-detail-delivery-info\b(.{0,2500})', re.S)
+
+AMAZON_PRICE_RE = re.compile(r'"desktop_buybox_group_1":\[\{[^}]*?"priceAmount":([0-9.]+)')
+AMAZON_SELLER_RE = re.compile(r'odf-feature-text-desktop-merchant-info".{0,400}?offer-display-feature-text-message">'
+                              r'\s*([^<]+?)\s*<', re.S)
+AMAZON_SHIP_RE = re.compile(r'data-csa-c-delivery-price="([^"]*)"')
+AMAZON_WHERE_RE = re.compile(r'id="glow-ingress-line2"[^>]*>\s*([^<]*)')
+AMAZON_TITLE_RE = re.compile(r'id="productTitle"[^>]*>\s*([^<]+?)\s*<')
+FREE_RE = re.compile(r"gratuit|gratis|kostenlos|free", re.I)
+FRANCE_RE = re.compile(r"franc|frankr", re.I)
 
 IN_STOCK = {"instock", "limitedavailability", "onlineonly", "instoreonly"}
 OUT_OF_STOCK = {"outofstock", "soldout", "discontinued", "preorder", "presale", "backorder"}
@@ -22,6 +36,13 @@ MERCHANTS = {
     "topachat.com": "TopAchat",
     "alternate.fr": "Alternate",
     "rueducommerce.fr": "Rue du Commerce",
+    "amazon.fr": "Amazon.fr",
+    # étranger (livrent en France)
+    "amazon.de": "Amazon.de",
+    "amazon.es": "Amazon.es",
+    "amazon.it": "Amazon.it",
+    "jacob.de": "Jacob",
+    "arlt.com": "Arlt",
 }
 
 
@@ -119,10 +140,67 @@ def _load_ld(raw):
             return None
 
 
-def parse(html):
-    """Renvoie {'name', 'price', 'in_stock'} ; lève ParseError si aucun prix trouvé.
+def parse_amazon(html, domestic):
+    """Offre de la buybox, retenue seulement si elle est vendue par Amazon lui-même.
 
-    in_stock vaut None quand la page ne précise pas la disponibilité."""
+    Hors Amazon.fr, la fiche doit aussi être servie pour une livraison en France : prix et frais
+    de port sont alors ceux d'une commande livrée en France. Sans offre Amazon (vendeurs tiers
+    seulement, indisponible), price vaut None et in_stock False : ce n'est pas une erreur."""
+    if "validateCaptcha" in html or "/errors/validateCaptcha" in html:
+        raise RuntimeError("captcha Amazon")
+    title = AMAZON_TITLE_RE.search(html) or TITLE_RE.search(html)
+    name = unescape(title.group(1)).strip() if title else ""
+    none = {"name": name, "price": None, "in_stock": False, "shipping": None}
+    if not domestic:
+        where = AMAZON_WHERE_RE.search(html)
+        if not where or not FRANCE_RE.search(where.group(1)):
+            raise ParseError("fiche Amazon non servie pour une livraison en France")
+    price, seller = AMAZON_PRICE_RE.search(html), AMAZON_SELLER_RE.search(html)
+    if not price or not seller or not seller.group(1).startswith("Amazon"):
+        return none
+    if 'id="add-to-cart-button"' not in html:
+        return none
+    ship = AMAZON_SHIP_RE.search(html)
+    shipping = None
+    if ship and ship.group(1).strip():
+        shipping = 0.0 if FREE_RE.search(ship.group(1)) else parse_price(ship.group(1))
+    return {"name": name, "price": float(price.group(1)), "in_stock": True, "shipping": shipping}
+
+
+def _stock_fallback(html, host):
+    """Disponibilité quand le JSON-LD ne la donne pas : microdonnées, puis règle propre au marchand."""
+    m = MICRO_STOCK_RE.search(html)
+    if m and _availability(m.group(1)) is not None:
+        return _availability(m.group(1))
+    if host.endswith("jacob.de"):
+        block = JACOB_BLOCK_RE.search(html)
+        text = block.group(1) if block else ""
+        n = re.search(r"(\d+)\s*Stück verfügbar", text)
+        if n:
+            return int(n.group(1)) > 0
+        if re.search(r"sofort lieferbar", text, re.I):
+            return True
+        if re.search(r"nicht (?:lieferbar|verfügbar)|unbekannt|ausverkauft", text, re.I):
+            return False
+    return None
+
+
+def parse(html, url=""):
+    """Renvoie {'name', 'price', 'in_stock', 'shipping'} ; lève ParseError si aucun prix trouvé.
+
+    in_stock vaut None quand la page ne précise pas la disponibilité ; shipping (frais de
+    livraison en France) vaut None quand la fiche ne le dit pas."""
+    host = urlparse(url).netloc.lower()
+    if re.search(r"(^|\.)amazon\.[a-z.]+$", host):
+        return parse_amazon(html, domestic=host.endswith("amazon.fr"))
+    res = _parse_generic(html)
+    if res["in_stock"] is None:
+        res["in_stock"] = _stock_fallback(html, host)
+    res["shipping"] = None
+    return res
+
+
+def _parse_generic(html):
     for block in LD_RE.findall(html):
         data = _load_ld(unescape(block) if "&quot;" in block else block)
         if data is None:
@@ -152,8 +230,9 @@ def parse(html):
 def fetch(url):
     """Télécharge et lit une fiche. Ne lève jamais : renvoie un dict avec 'error' en cas d'échec."""
     try:
-        res = parse(http.get_text(url))
+        res = parse(http.get_text(url), url)
         res["error"] = None
         return res
     except Exception as e:  # noqa: BLE001 — une fiche cassée ne doit pas arrêter le run
-        return {"name": "", "price": None, "in_stock": None, "error": f"{type(e).__name__}: {e}"[:300]}
+        return {"name": "", "price": None, "in_stock": None, "shipping": None,
+                "error": f"{type(e).__name__}: {e}"[:300]}

@@ -1,0 +1,16 @@
+# Service utilisateur (systemctl --user) : n'interfère pas avec les services système des autres projets.
+# Installation : voir README, section « Pages du récap ».
+[Unit]
+Description=PrixPC - pages du récap Discord (boutons France / Étranger)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/PrixPC
+ExecStart=/home/ubuntu/PrixPC/.venv/bin/python -m prixpc.pager
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

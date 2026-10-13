@@ -227,7 +227,7 @@ def _size(embed):
             + sum(len(f["name"]) + len(f["value"]) for f in embed["fields"]))
 
 
-def build_embed(rep, deal_errors=(), promo_line=None):
+def build_embed(rep, deal_errors=(), promo_line=None, abroad_line=None):
     gaps = [b["trend"]["now"] - b["budget"] for b in rep["builds"] if b["trend"]["now"] is not None]
     best_gap = min(gaps) if gaps else None
     color = (RED if best_gap is None else GREEN if best_gap <= 0
@@ -236,6 +236,8 @@ def build_embed(rep, deal_errors=(), promo_line=None):
     # tant que l'historique est trop court, l'en-tête dit déjà quand les conseils arrivent
     quiet = rep["history_days"] < 7 and not any(p["advice"].get("level") for p in rep["parts"].values())
     fields = [] if quiet else [{"name": "Conseils d'achat", "value": _join(advice)}]
+    if abroad_line:
+        fields.append({"name": "🌍 Étranger", "value": abroad_line[:1024]})
     if promo_line:
         fields.append({"name": "Codes promo", "value": promo_line[:1024]})
     fields += [_part_field(p, rep["moment"]) for p in rep["parts"].values()]
@@ -274,6 +276,81 @@ def _fit(embed):
             break
         embed["fields"] = [x for x in (step(f) for f in embed["fields"]) if x]
     return embed
+
+
+def abroad_line(ab):
+    """Renvoi d'une ligne vers la page Étranger, ou None s'il n'y a rien d'intéressant."""
+    cheaper = [p for p in ab["parts"].values() if p["cheaper"]]
+    only = [p for p in ab["parts"].values() if p["only_abroad"]]
+    bits = []
+    if cheaper:
+        n = len(cheaper)
+        bits.append(f"{n} pièce{'s' if n > 1 else ''} moins chère{'s' if n > 1 else ''} à l'étranger, jusqu'à "
+                    f"{eur(max(p['saving'] for p in cheaper))} d'économie livraison comprise")
+    if only:
+        bits.append("en stock seulement à l'étranger : " + ", ".join(f"{p['slot']} {p['label']}" for p in only))
+    return " · ".join(bits) + " → bouton **Étranger ▶**" if bits else None
+
+
+def _offer(o):
+    return f"**{eur(o['total'], True)}** livré chez {o['flag']} [{o['merchant']}]({o['url']})"
+
+
+def build_abroad_embed(rep, ab):
+    """Page Étranger : ce qui revient moins cher livré en France, puis le reste en une ligne par pièce."""
+    parts = list(ab["parts"].values())
+    cheaper = sorted((p for p in parts if p["cheaper"]), key=lambda p: -p["saving"])
+    lines = [f"🟢 **{p['slot']}** · {p['best']['product']} : {_offer(p['best'])} — "
+             f"{eur(p['saving'])} de moins qu'en France ({eur(p['fr_price'], True)} chez {p['fr']['merchant']})"
+             for p in cheaper]
+    fields = [{"name": "Moins cher qu'en France", "value": _join(lines)}] if lines else []
+    groups = [f"🛒 {g['flag']} **{g['merchant']}** : " + " + ".join(p["slot"] for p in g["parts"])
+              + f" → {eur(g['saving'])} d'économie avec une seule livraison" for g in ab["groups"]]
+    if groups:
+        fields.append({"name": "Commande groupée", "value": _join(groups)})
+    only = [f"🟠 **{p['slot']}** · {p['best']['product']} : en rupture en France, {_offer(p['best'])}"
+            for p in parts if p["only_abroad"]]
+    if only:
+        fields.append({"name": "En stock seulement à l'étranger", "value": _join(only)})
+    rest = []
+    for p in parts:
+        if p["cheaper"] or p["only_abroad"] or not p["tracked"] or p["best"] is None or p["saving"] is None:
+            continue
+        o, gap = p["best"], -p["saving"]
+        # sans lien : une ligne courte par pièce, pour que toutes tiennent dans le champ
+        rest.append(f"• {p['slot']} · {p['label']} : {eur(abs(gap))} "
+                    + ("de plus" if gap >= 0 else "de moins seulement") + f" ({o['flag']} {o['merchant']})")
+    if rest:
+        fields.append({"name": "Pas mieux qu'en France (écart avec la France, livraison comprise)",
+                       "value": _join(rest)})
+    missing = [f"{p['slot']} {p['label']}" for p in parts if p["tracked"] and p["best"] is None]
+    if missing:
+        fields.append({"name": "Aucune offre en stock à l'étranger", "value": _join([", ".join(missing)])})
+
+    desc = ("Prix **livrés en France** (TVA française et frais de port compris), comparés au meilleur prix "
+            "des sites français.")
+    if not cheaper:
+        desc += "\n\nRien de moins cher qu'en France aujourd'hui."
+    footer = f"Sites : {', '.join(ab['shops'])} · fiches lues : {ab['ok']}/{ab['fetched']}"
+    if ab["failed"]:
+        footer += " · échecs : " + ", ".join(f"{m} ({n})" for m, n in sorted(ab["failed"].items()))
+    footer += " · Garantie légale de 2 ans dans toute l'UE ; un retour se fait vers le pays du vendeur."
+    title = _title(rep["today"], rep["moment"]).replace("Récap prix PC", "🌍 Étranger")
+    embed = {"title": title, "description": desc, "color": GREEN if cheaper else 0x95A5A6,
+             "fields": fields[:25], "footer": {"text": footer[:2048]}}
+    while _size(embed) > EMBED_MAX and embed["fields"]:
+        embed["fields"].pop()
+    return embed
+
+
+PAGE_LABELS = ["◀ France", "Étranger ▶"]
+
+
+def buttons(page):
+    """Rangée de boutons du récap : la page affichée est en bleu et désactivée."""
+    return [{"type": 1, "components": [
+        {"type": 2, "style": 1 if i == page else 2, "label": label, "custom_id": f"prixpc:page:{i}",
+         "disabled": i == page} for i, label in enumerate(PAGE_LABELS)]}]
 
 
 def mention_text(rep, due, mention_id):
@@ -317,26 +394,38 @@ def resolve_mention_id():
         return None
 
 
-def send(embed, content=None, mention_id=None, png=None, dry_run=False, promos_md=None):
+def attach_chart(embeds):
+    """Le graphique s'affiche dans l'embed de chaque page (sinon Discord le montre en vrac sous l'autre page)."""
+    for e in embeds:
+        e["image"] = {"url": f"attachment://{CHART_NAME}"}
+
+
+def send(embed, content=None, mention_id=None, png=None, dry_run=False, promos_md=None, extra_pages=()):
+    """Envoie le récap ; avec extra_pages (bot uniquement), ajoute les boutons ◀ ▶.
+    Renvoie le message créé (dict de l'API) ou None."""
     payload = {"embeds": [embed], "allowed_mentions": {"users": [mention_id]} if mention_id else {"parse": []}}
     if content:
         payload["content"] = content
     files = []
     if png:
-        embed["image"] = {"url": f"attachment://{CHART_NAME}"}
+        attach_chart([embed, *extra_pages])
         files.append((CHART_NAME, png, "image/png"))
     if promos_md:
         files.append((PROMOS_NAME, promos_md.encode("utf-8"), "text/markdown"))
     if files:
         payload["attachments"] = [{"id": i, "filename": name} for i, (name, _, _) in enumerate(files)]
     target = _target()
+    # un webhook ne peut pas porter de boutons : les pages ne marchent qu'avec le bot
+    if extra_pages and (dry_run or (target and "Authorization" in target[1])):
+        payload["components"] = buttons(0)
     if dry_run or not target:
         if not dry_run:
             print("[notify] ni webhook ni bot+salon configuré : affichage seulement")
         print(json.dumps(payload, ensure_ascii=False, indent=2))
-        return
+        for page in extra_pages:
+            print(json.dumps(page, ensure_ascii=False, indent=2))
+        return None
     url, headers = target
     if files:
-        http.post_multipart(url, payload, files, headers)
-    else:
-        http.post_json(url, payload, headers)
+        return http.post_multipart(url, payload, files, headers)
+    return http.post_json(url, payload, headers)

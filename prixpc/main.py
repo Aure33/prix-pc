@@ -10,12 +10,13 @@ from datetime import date, datetime, timedelta
 
 import yaml
 
-from prixpc import analyze, deals, notify, promos, scrape, search, slot
+from prixpc import abroad, analyze, deals, notify, promos, scrape, search, slot
 from prixpc.store import Store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REFERENCE_SLOT = "Référence"
 MAX_CONSECUTIVE_FAILURES = 3
+PAGES_KEEP_DAYS = 30
 
 
 def load_dotenv(path):
@@ -31,11 +32,24 @@ def load_dotenv(path):
                     os.environ.setdefault(k.strip(), v.strip())
 
 
+def amazon_domains(cfg):
+    """Domaines Amazon de la page Étranger, d'après les marchands de la section abroad (Amazon.de -> de)."""
+    shops = (cfg.get("abroad") or {}).get("shops") or {}
+    return [name.split(".", 1)[1].lower() for name in shops if name.lower().startswith("amazon.")]
+
+
 def load_config(path):
     with open(path) as f:
         cfg = yaml.safe_load(f)
+    cfg.setdefault("abroad", {"shops": {}})
+    domains = amazon_domains(cfg)
     for pid, part in cfg["parts"].items():
         for p in part["products"]:
+            # un ASIN : la fiche Amazon.fr compte en France, les autres Amazon vont sur la page Étranger
+            asins = p.pop("amazon", None) or []
+            p["offers"] = list(p.get("offers") or []) + [f"https://www.amazon.fr/dp/{a}" for a in asins]
+            p["abroad"] = list(p.get("abroad") or []) + [f"https://www.amazon.{d}/dp/{a}"
+                                                          for a in asins for d in domains]
             if not p.get("offers"):
                 raise ValueError(f"config : « {p['name']} » ({pid}) n'a aucune offre")
     for b in cfg["builds"]:
@@ -47,11 +61,12 @@ def load_config(path):
 
 
 def offers(cfg):
-    """(poste, produit, url) pour chaque fiche suivie, sans doublon (une pièce partagée est lue une fois)."""
+    """(poste, produit, url) pour chaque fiche suivie, France puis étranger, sans doublon
+    (une pièce partagée est lue une fois)."""
     seen = set()
     for part in cfg["parts"].values():
         for p in part["products"]:
-            for url in p["offers"]:
+            for url in p["offers"] + p.get("abroad", []):
                 if url not in seen:
                     seen.add(url)
                     yield part["slot"], p["name"], url
@@ -73,7 +88,7 @@ def collect(cfg):
         for slot_name, product, url in items:
             if failures >= MAX_CONSECUTIVE_FAILURES:
                 # marchand qui bloque ou ne répond plus : inutile d'attendre les timeouts suivants
-                res = {"name": "", "price": None, "in_stock": None,
+                res = {"name": "", "price": None, "in_stock": None, "shipping": None,
                        "error": f"ignoré après {failures} échecs consécutifs chez ce marchand"}
             else:
                 res = scrape.fetch(url)
@@ -90,9 +105,12 @@ def print_rows(rows):
     for r in rows:
         if r["error"]:
             status = f"ÉCHEC  {r['error']}"
+        elif r["price"] is None:
+            status = "  pas d'offre (vendeurs tiers seulement ou indisponible)"
         else:
             stock = {True: "", False: "  RUPTURE", None: "  dispo ?"}[r["in_stock"]]
-            status = f"{r['price']:9.2f} €{stock}"
+            ship = f"  + {r['shipping']:.2f} € de port" if r.get("shipping") else ""
+            status = f"{r['price']:9.2f} €{stock}{ship}"
         print(f"  {r['slot'][:12]:<12} {r['merchant'][:15]:<15} {status}   {r['product']}")
 
 
@@ -110,6 +128,8 @@ def main():
     ap.add_argument("--check", metavar="URL", help="teste la lecture d'une fiche produit")
     ap.add_argument("--search", metavar="REQUÊTE", help="cherche un produit chez tous les marchands")
     ap.add_argument("--must", nargs="*", default=None, help="avec --search : mots obligatoires dans le nom")
+    ap.add_argument("--only", nargs="*", default=None, metavar="MARCHAND",
+                    help="avec --search : limite la recherche à ces marchands (ex. Amazon.fr)")
     ap.add_argument("--no-filter", action="store_true",
                     help="avec --search : garde occasions, reconditionnés et PC complets")
     ap.add_argument("--config", default=os.path.join(ROOT, "config.yaml"))
@@ -121,7 +141,7 @@ def main():
         print(scrape.merchant_of(args.check), scrape.fetch(args.check))
         return
     if args.search:
-        search.search(args.search, limit=15, must=args.must,
+        search.search(args.search, limit=15, must=args.must, merchants=args.only,
                       exclude=() if args.no_filter else search.DEFAULT_EXCLUDE)
         return
 
@@ -158,6 +178,9 @@ def main():
           + (f", erreurs : {deal_errors}" if deal_errors else ""))
     if keep:
         store.commit()
+    ab = abroad.compare(cfg, report, runs[-1]["rows"])
+    print(f"[étranger] {ab['ok']}/{ab['fetched']} fiches lues, "
+          f"{sum(1 for p in ab['parts'].values() if p['cheaper'])} pièce(s) moins chère(s) qu'en France")
 
     promo_offers = promos.collect(cfg, now)
     promos_md = promos.markdown(promo_offers, now) if promo_offers else None
@@ -184,10 +207,19 @@ def main():
             f.write(promos_md)
         print(f"[codes promo] {path}")
 
-    embed = notify.build_embed(report, deal_errors, promos.summary(promo_offers, now))
+    embed = notify.build_embed(report, deal_errors, promos.summary(promo_offers, now), notify.abroad_line(ab))
+    abroad_embed = notify.build_abroad_embed(report, ab)
     if args.preview:
-        embed["title"] = embed["title"].rsplit(" · ", 1)[0] + " · aperçu"
-    notify.send(embed, content, mention_id, png, args.dry_run, promos_md)
+        for e in (embed, abroad_embed):
+            e["title"] = e["title"].rsplit(" · ", 1)[0] + " · aperçu"
+    message = notify.send(embed, content, mention_id, png, args.dry_run, promos_md, [abroad_embed])
+    if message and message.get("components"):
+        # le pager (prixpc.pager) relit ces pages quand on clique sur ◀ ▶
+        if not keep:
+            store.rollback()  # aperçu : seules les pages sont gardées, pas le passage
+        store.save_pages(message["id"], run_ts, [embed, abroad_embed], png, promos_md)
+        store.prune_pages(run_ts - PAGES_KEEP_DAYS * 86400)
+        store.commit()
     if content and keep:
         for pid, price in due:
             store.add_ping(pid, run_ts, price)

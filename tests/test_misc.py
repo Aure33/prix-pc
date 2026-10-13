@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 
-from prixpc import analyze, deals, notify, slot
-from prixpc.store import Store
+from prixpc import abroad, analyze, deals, notify, pager, slot
+from prixpc.store import Store, read_pages
 from tests.test_analyze import CFG, day, history, runs_from
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures")
@@ -294,6 +294,166 @@ class MainSmoke(unittest.TestCase):
                 mock.patch.object(sys, "argv", ["prixpc", "--moment", "matin", "--dry-run",
                                                 "--db", os.path.join(tmp, "t.db")]):
             m.main()
-        embed, promos_md = sent["args"][0], sent["args"][5]
+        embed, promos_md, pages = sent["args"][0], sent["args"][5], sent["args"][6]
         self.assertIn("8 h", embed["title"])
         self.assertIn("## TopAchat", promos_md)
+        self.assertIn("🌍 Étranger", pages[0]["title"])
+
+    def test_preview_keeps_pages_not_run(self):
+        """Aperçu : le passage n'est pas enregistré, mais ses pages oui (pour les boutons)."""
+        import sys
+        from unittest import mock
+        from prixpc import main as m
+        cfg = m.load_config(os.path.join(os.path.dirname(FIX), "..", "config.yaml"))
+        rows = [{"ts": 0, "slot": s, "product": p, "merchant": "Alternate", "url": u, "name": "Fiche",
+                 "price": 100.0, "in_stock": True, "shipping": None, "error": None} for s, p, u in m.offers(cfg)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(m, "collect", return_value=rows), \
+                mock.patch.object(m.deals, "lookup", return_value=({}, [])), \
+                mock.patch.object(m.promos, "collect", return_value={}), \
+                mock.patch.object(m.notify, "send", return_value={"id": "999", "components": [{}]}), \
+                mock.patch.object(sys, "argv", ["prixpc", "--preview", "--db", os.path.join(tmp, "t.db")]):
+            m.main()
+            db = sqlite3.connect(os.path.join(tmp, "t.db"))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM prices").fetchone()[0], 0)
+            rec = read_pages(os.path.join(tmp, "t.db"), "999")
+            self.assertEqual(len(rec["embeds"]), 2)
+            self.assertTrue(rec["embeds"][1]["title"].endswith("· aperçu"))
+
+
+def _abroad_case():
+    shops = {"Amazon.de": {"flag": "🇩🇪", "vat": 19, "shipping": "page", "shipping_fallback": 10},
+             "Amazon.it": {"flag": "🇮🇹", "vat": 22, "shipping": "page", "shipping_fallback": 10},
+             "Jacob": {"flag": "🇩🇪", "vat": 19, "shipping": 16.99}}
+    cfg = {"abroad": {"min_saving_eur": 10, "min_saving_pct": 3, "shops": shops}, "parts": {
+        "gpu": {"slot": "GPU", "products": [{"name": "RX 9070", "offers": ["fr/gpu"],
+                                             "abroad": ["de/gpu", "it/gpu", "jacob/gpu"]}]},
+        "ssd": {"slot": "SSD", "products": [{"name": "SSD 2 To", "offers": ["fr/ssd"], "abroad": ["de/ssd"]}]},
+        "cpu": {"slot": "CPU", "products": [{"name": "9800X3D", "offers": ["fr/cpu"], "abroad": ["it/cpu"]}]},
+        "ram": {"slot": "RAM", "products": [{"name": "32 Go", "offers": ["fr/ram"], "abroad": ["de/ram"]}]},
+        "case": {"slot": "Boîtier", "products": [{"name": "H5", "offers": ["fr/case"]}]},
+    }}
+
+    def fr(price, rupture=False):
+        return {"price": price, "merchant": "Alternate", "url": "u", "rupture": rupture, "product": "x"}
+    report = {"parts": {"gpu": {"best": fr(800.0)}, "ssd": {"best": fr(250.0)}, "cpu": {"best": fr(418.0)},
+                        "ram": {"best": fr(600.0, rupture=True)}, "case": {"best": fr(75.0)}}}
+
+    def row(merchant, price, shipping=None, stock=True, error=None):
+        return {"merchant": merchant, "price": price, "shipping": shipping, "in_stock": stock, "error": error,
+                "name": "n"}
+    rows = {"de/gpu": row("Amazon.de", 714.0, 6.52), "it/gpu": row("Amazon.it", 700.0, 7.0, stock=False),
+            "jacob/gpu": row("Jacob", 720.0), "de/ssd": row("Amazon.de", 200.0, None),
+            "it/cpu": row("Amazon.it", 436.0, 4.61), "de/ram": row("Amazon.de", None, None, stock=False),
+            "fr/gpu": row("Alternate", 800.0)}
+    return cfg, report, rows
+
+
+class Abroad(unittest.TestCase):
+    def test_landed_price_vat_and_shipping(self):
+        de = {"vat": 19, "shipping": "page", "shipping_fallback": 10}
+        # 19 % allemands -> 20 % français : 119 € affichés = 100 € HT = 120 € livrés en France
+        self.assertEqual(abroad.landed(119.0, 5.0, de), (120.0, 5.0, 125.0))
+        self.assertEqual(abroad.landed(119.0, None, de)[1], 10)  # frais absents de la fiche : forfait
+        # TVA italienne plus haute : pas de baisse supposée
+        self.assertEqual(abroad.landed(122.0, 0.0, {"vat": 22, "shipping": "page"}), (122.0, 0.0, 122.0))
+        self.assertEqual(abroad.landed(100.0, 3.0, {"vat": 19, "shipping": 16.99})[1], 16.99)
+
+    def test_compare_parts_and_group(self):
+        cfg, report, rows = _abroad_case()
+        ab = abroad.compare(cfg, report, rows)
+        gpu = ab["parts"]["gpu"]
+        # Amazon.it en rupture ignoré ; Amazon.de : 714/1,19×1,20 = 720 + 6,52 de port
+        self.assertEqual(gpu["best"]["merchant"], "Amazon.de")
+        self.assertEqual(gpu["best"]["total"], 726.52)
+        self.assertTrue(gpu["cheaper"])
+        ssd = ab["parts"]["ssd"]  # 201,68 + 10 (forfait) = 211,68 : 38 € de moins
+        self.assertTrue(ssd["cheaper"])
+        self.assertFalse(ab["parts"]["cpu"]["cheaper"])  # 440,61 € livrés > 418 €
+        self.assertLess(ab["parts"]["cpu"]["saving"], 0)
+        self.assertFalse(ab["parts"]["ram"]["only_abroad"])  # pas d'offre Amazon : rien à proposer
+        self.assertFalse(ab["parts"]["case"]["tracked"])
+        [g] = ab["groups"]  # GPU + SSD chez Amazon.de : une seule livraison (la plus chère)
+        self.assertEqual(g["merchant"], "Amazon.de")
+        self.assertEqual(g["shipping"], 10)
+        self.assertEqual(g["saving"], round(800 - 720 + 250 - 201.68 - 10, 2))
+        self.assertEqual((ab["fetched"], ab["ok"]), (6, 6))
+
+    def test_only_abroad_when_france_is_out_of_stock(self):
+        cfg, report, rows = _abroad_case()
+        rows["de/ram"] = dict(rows["de/ram"], price=500.0, in_stock=True, shipping=0.0)
+        ab = abroad.compare(cfg, report, rows)
+        self.assertTrue(ab["parts"]["ram"]["only_abroad"])
+        self.assertIsNone(ab["parts"]["ram"]["saving"])
+        self.assertIn("en stock seulement à l'étranger : RAM 32 Go", notify.abroad_line(ab))
+
+    def test_abroad_page_and_france_line(self):
+        cfg, report, rows = _abroad_case()
+        ab = abroad.compare(cfg, report, rows)
+        line = notify.abroad_line(ab)
+        self.assertTrue(line.startswith("2 pièces moins chères à l'étranger, jusqu'à 73 € d'économie"))
+        self.assertTrue(line.endswith("→ bouton **Étranger ▶**"))
+        e = notify.build_abroad_embed({"today": "2026-10-13", "moment": "soir"}, ab)
+        self.assertEqual(e["title"], "🌍 Étranger · mardi 13 octobre · 18 h")
+        names = [f["name"] for f in e["fields"]]
+        self.assertEqual(names[:2], ["Moins cher qu'en France", "Commande groupée"])
+        self.assertIn("🟢 **GPU** · RX 9070 : **726,52 €** livré chez 🇩🇪 [Amazon.de](de/gpu) — "
+                      "73 € de moins qu'en France (800 € chez Alternate)", e["fields"][0]["value"])
+        rest = e["fields"][2]
+        self.assertTrue(rest["name"].startswith("Pas mieux qu'en France"))
+        self.assertIn("• CPU · 9800X3D : 23 € de plus (🇮🇹 Amazon.it)", rest["value"])
+        self.assertIn("RAM 32 Go", dict((f["name"], f["value"]) for f in e["fields"])["Aucune offre en stock à l'étranger"])
+        self.assertIn("Garantie légale de 2 ans", e["footer"]["text"])
+        self.assertLessEqual(notify._size(e), 6000)
+
+    def test_nothing_cheaper(self):
+        cfg, report, rows = _abroad_case()
+        for k in ("de/gpu", "jacob/gpu", "de/ssd"):
+            rows[k] = dict(rows[k], price=999.0)
+        ab = abroad.compare(cfg, report, rows)
+        self.assertIsNone(notify.abroad_line(ab))
+        e = notify.build_abroad_embed({"today": "2026-10-13", "moment": "matin"}, ab)
+        self.assertIn("Rien de moins cher qu'en France aujourd'hui.", e["description"])
+
+
+class Pages(unittest.TestCase):
+    def test_buttons(self):
+        row = notify.buttons(1)[0]["components"]
+        self.assertEqual([b["custom_id"] for b in row], ["prixpc:page:0", "prixpc:page:1"])
+        self.assertEqual([b["disabled"] for b in row], [False, True])
+        self.assertEqual([b["style"] for b in row], [2, 1])
+
+    def test_store_and_pager_response(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "t.db")
+            st = Store(path)
+            st.save_pages(42, 1_000, [{"title": "France"}, {"title": "Étranger"}], b"PNG", "# codes")
+            st.commit()
+            st.close()
+            rec = read_pages(path, "42")
+            self.assertIsNone(read_pages(path, "43"))
+        res = pager.respond(rec, "prixpc:page:1", 1_000 + 3600)
+        self.assertEqual(res["embed"], {"title": "Étranger"})
+        self.assertEqual(res["components"], notify.buttons(1))
+        self.assertEqual([f[0] for f in res["files"]], [notify.CHART_NAME, notify.PROMOS_NAME])
+        self.assertIsNone(pager.respond(rec, "autre:bouton", 1_000))
+        self.assertIn("trop ancien", pager.respond(rec, "prixpc:page:0", 1_000 + 31 * 86400)["error"])
+        self.assertIn("trop ancien", pager.respond(None, "prixpc:page:0", 1_000)["error"])
+        self.assertIn("inconnue", pager.respond(rec, "prixpc:page:5", 1_000)["error"])
+
+    def test_send_adds_buttons_for_bot_only(self):
+        from unittest import mock
+        posted = {}
+        fake = lambda url, payload, files, headers: posted.update(p=payload) or {"id": "1", **payload}  # noqa: E731
+        with mock.patch.dict(os.environ, {"DISCORD_BOT_TOKEN": "t", "DISCORD_CHANNEL_ID": "c"}, clear=False), \
+                mock.patch.object(notify.http, "post_multipart", side_effect=fake):
+            os.environ.pop("DISCORD_WEBHOOK_URL", None)
+            page2 = {"title": "Étranger", "fields": []}
+            msg = notify.send({"title": "France", "fields": []}, png=b"x", extra_pages=[page2])
+        self.assertEqual(msg["components"], notify.buttons(0))
+        self.assertEqual(page2["image"], {"url": "attachment://prix.png"})
+        with mock.patch.dict(os.environ, {"DISCORD_WEBHOOK_URL": "https://discord.com/api/webhooks/x"}), \
+                mock.patch.object(notify.http, "post_json", side_effect=lambda u, p, h: posted.update(w=p)):
+            notify.send({"title": "France", "fields": []}, extra_pages=[{"title": "É"}])
+        self.assertNotIn("components", posted["w"])

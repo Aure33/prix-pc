@@ -1,3 +1,4 @@
 requests>=2.31
 pyyaml>=6.0
 matplotlib>=3.6
+discord.py>=2.3

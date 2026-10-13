@@ -5,6 +5,9 @@
 #           Une pièce contient des produits équivalents ; chaque produit, des fiches (offres)
 #           chez différents marchands. Prix d'une pièce = l'offre en stock la moins chère.
 # builds  : les configs, chacune = une liste de pièces.
+# amazon  : ASIN du produit, lu sur Amazon.fr (avec les marchands français) et sur Amazon.de/.es/.it
+#           (page Étranger) ; un même ASIN vaut pour tous les Amazon européens.
+# abroad  : fiches de marchands étrangers (page Étranger), jamais mêlées au prix France.
 # dealabs : recherche(s) Dealabs de la pièce ; must = mots obligatoires dans le titre,
 #           exclude = mots interdits (espaces et tirets ignorés : « 9070 XT » = « 9070XT »).
 #
@@ -54,6 +57,10 @@ parts:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20026731.html  # tray
           - https://www.rueducommerce.fr/p/m26099868907.html
           - https://www.ldlc.com/fiche/PB00664304.html
+        amazon: [B0DKFMSMYK]
+        abroad:
+          - https://www.jacob.de/produkt/amd-ryzen-7-9800x3d-4-7-ghz-8-kerne-16-threads-prozessor-100519331/
+          - https://www.arlt.com/Hardware/PC-Komponenten/AMD-Ryzen-7-9800X3D-Boxed.html
     dealabs: {q: "9800X3D", must: ["9800X3D"]}
 
   gpu_radeon:
@@ -70,6 +77,14 @@ parts:
           - https://www.ldlc.com/fiche/PB00715126.html  # ASRock Challenger
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20026999.html  # Gigabyte Gaming OC
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20026717.html  # ASUS Prime
+        amazon: [B0DRPRZMK2, B0DW4FRCQR, B0DSG52H7D]  # Sapphire Pulse, XFX Swift, ASUS Prime
+        abroad:
+          - https://www.jacob.de/produkt/sapphire-pulse-radeon-rx-9070-xt-16-gb-gddr6-schwarz-100557407/
+          - https://www.jacob.de/produkt/xfx-swift-rx-97tswf3b9-radeon-rx-9070-xt-16-gb-gddr6-schwarz-100558488/
+          - https://www.jacob.de/produkt/asrock-steel-legend-radeon-rx-9070-xt-dark-16gb-schwarz-100566657/
+          - https://www.jacob.de/produkte/xfx-vga-16gb-rx-97trgbbb9-artnr-100558482.html  # XFX Mercury
+          - https://www.jacob.de/produkte/asus-tuf-radeon-90yv0l70-m0na00-artnr-100559176.html
+          - https://www.arlt.com/Hardware/PC-Komponenten/XFX-Swift-Radeon-RX-9070-XT-Triple-Fan-Gaming-Edition-16GB-GDDR6-HDMI-3x-DP.html
     dealabs: {q: "RX 9070 XT", must: ["9070 XT"]}
 
   gpu_geforce:
@@ -85,6 +100,15 @@ parts:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20027035.html  # MSI Ventus
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20027239.html  # Gigabyte Windforce
           - https://www.ldlc.com/fiche/PB00666540.html  # MSI Ventus
+        amazon: [B0DV9GC9SR, B0DVGVZZYY]  # MSI Ventus 3X OC, ASUS Prime
+        abroad:
+          - https://www.jacob.de/produkt/pny-geforce-rtx-5070-ti-oc-16-gb-gddr7-pcie-5-0-x16-grafikkarte-schwarz-100566496/
+          - https://www.jacob.de/produkte/msi-geforce-rtx-v531-092r-artnr-100558911.html  # MSI Ventus 3X OC
+          - https://www.jacob.de/produkte/gigabyte-geforce-rtx-gv-n507twf3ocv2-16gd-artnr-100680465.html  # Windforce OC V2
+          - https://www.jacob.de/produkte/gigabyte-geforce-rtx-gv-n507taero-oc-16gd-artnr-100558843.html  # Aero OC
+          - https://www.arlt.com/Hardware/PC-Komponenten/PNY-GeForce-RTX-5070-Ti-OC-NVIDIA-16GB-GDDR7-Grafikkarte.html
+          - https://www.arlt.com/Hardware/PC-Komponenten/Grafikkarten/Gainward-GeForce-RTX-5070-Ti-Phoenix-S-NVIDIA-16GB-GDDR7-Grafikkarte.html
+          - https://www.arlt.com/Hardware/PC-Komponenten/ASUS-Prime-GeForce-RTX-5070-Ti-OC-PRIME-RTX5070TI-O16G-16GB-GDDR7-HDMI-3x-DP.html
     dealabs: {q: "RTX 5070 Ti", must: ["5070 Ti"]}
 
   ram:
@@ -98,6 +122,10 @@ parts:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wme_ddr5_puis_ref_est_in20014734.html  # G.Skill Flare X5 CL36
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wme_ddr5_puis_ref_est_in20024487.html  # Kingston Fury Beast RGB CL30
           - https://www.alternate.fr/ADATA/32-Go-DDR5-6000-2x-16-Go-mémoire-vive/html/product/1886329
+        amazon: [B0CYHC58P6]  # Kingston Fury Beast EXPO CL30
+        abroad:
+          - https://www.jacob.de/produkte/kingston-32gb-ddr5-kf560c30bbek2-32-artnr-100458447.html  # Kingston Fury Beast CL30
+          - https://www.arlt.com/Hardware/PC-Komponenten/Arbeitsspeicher/32GB-Kingston-FURY-Beast-DDR5-6000MHz-CL30-2x-16GB.html
     dealabs: {q: "DDR5 32 Go 6000", must: ["DDR5", "32"]}
 
   mobo:
@@ -114,6 +142,10 @@ parts:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_cm_am5_puis_ref_est_in20026480.html  # MSI Gaming Plus WiFi
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_cm_am5_puis_ref_est_in20026400.html  # Gigabyte Aorus Elite WiFi7
           - https://www.ldlc.com/fiche/PB00659177.html  # MSI Gaming Plus WiFi
+        amazon: [B0DPKV94MX, B0DQM7H82V, B0DQNK3Z2M]  # MSI Gaming Plus WiFi, Aorus Elite WiFi7, Gigabyte Gaming X WiFi6E
+        abroad:
+          - https://www.jacob.de/produkte/msi-7e56-001r-mainboard-7e56-001r-artnr-100538992.html  # MSI Gaming Plus WiFi
+          - https://www.jacob.de/produkte/msi-b850-gaming-7e80-001r-artnr-100593848.html  # MSI Gaming Plus WiFi6E
     # le Wi-Fi fait partie de la pièce suivie ; les mini-ITX ne sont pas équivalentes
     dealabs: {q: "B850 WiFi", must: ["B850", "WiFi"], exclude: ["B850I", "ITX"]}
 
@@ -129,6 +161,9 @@ parts:
           - https://www.rueducommerce.fr/p/m24086626682.html  # Kingston NV3
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ssd_puis_ref_est_in20024271.html  # Kingston NV3
           - https://www.ldlc.com/fiche/PB00630082.html  # Kingston NV3
+        amazon: [B0DC8RVRBZ]  # Crucial P310
+        abroad:
+          - https://www.jacob.de/produkte/crucial-p310-gen4-ct2000p310ssd8-artnr-100505780.html  # Crucial P310
     dealabs: {q: "SSD NVMe 2 To", must: ["SSD", "2 To"]}
 
   case:
@@ -144,6 +179,9 @@ parts:
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_boi_sa_puis_ref_est_in20022323.html  # Phanteks XT Pro Ultra
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_boi_sa_puis_ref_est_in20030132.html  # Fractal Pop 2 Air
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_boi_sa_puis_ref_est_in20015818.html  # Lian Li Lancool 216
+        amazon: [B0D2MK6NML, B0D2MHBXRR]  # NZXT H5 Flow noir, blanc
+        abroad:
+          - https://www.jacob.de/produkte/nzxt-h5-flow-cc-h52fb-01-artnr-100508005.html  # NZXT H5 Flow
 
   cooler:
     slot: Ventirad
@@ -155,6 +193,7 @@ parts:
           - https://www.ldlc.com/fiche/PB00606846.html  # Arctic Freezer 36
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ven_puis_ref_est_in20022614.html  # Arctic Freezer 36
           - https://www.ldlc.com/fiche/PB00729528.html  # Thermalright Peerless Assassin 120 Vision
+        amazon: [B0B531CBD3]  # Thermalright Peerless Assassin 120
 
   psu:
     slot: Alimentation
@@ -167,6 +206,10 @@ parts:
           - https://www.ldlc.com/fiche/PB00562324.html  # MSI A850GL
           - https://www.ldlc.com/fiche/PB00663406.html  # Corsair RM850e
           - https://www.rueducommerce.fr/p/m25028355771.html  # MSI A850GL II
+        amazon: [B0DMTN5WLB, B0C3MC57D5]  # Corsair RM850e (2025), MSI A850GL
+        abroad:
+          - https://www.jacob.de/produkte/corsair-netzteil-850w-cp-9020296-eu-artnr-100541519.html  # Corsair RM850e ATX 3.1
+          - https://www.jacob.de/produkte/netzteil-msi-mag-306-7zp8a11-ce0-artnr-8966898.html  # MSI A850GL
     dealabs:
       - {q: "RM850e", must: ["RM850e"]}
       - {q: "A850GL", must: ["A850GL"]}
@@ -182,6 +225,11 @@ parts:
           - https://www.alternate.fr/AMD/Ryzen-7-7800X3D-4-2-GHz-5-0-GHz-Turbo-Boost-socket-AM5-processeur/html/product/1898270
           - https://www.rueducommerce.fr/p/m25078902320.html
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wpr_puis_ref_est_in20016948.html
+        amazon: [B0BTZB7F88]
+        abroad:
+          - https://www.jacob.de/produkte/amd-ryzen-7-100-100000910wof-artnr-8275699.html  # boîte
+          - https://www.jacob.de/produkt/amd-ryzen-7-7800x3d-tray-4-2-ghz-am5-8300301/  # tray
+          - https://www.arlt.com/Hardware/PC-Komponenten/AMD-Ryzen-7-7800X3D-Boxed.html
     dealabs: {q: "7800X3D", must: ["7800X3D"]}
 
   gpu_budget:
@@ -193,6 +241,10 @@ parts:
           - https://www.alternate.fr/ASUS/PRIME-Radeon-RX-9070-EVO-OC-Carte-graphique/html/product/100148025
           - https://www.alternate.fr/SAPPHIRE/Radeon-RX-9070-Pure-OC-Carte-graphique/html/product/100108021
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20026858.html  # Sapphire Pulse
+        amazon: [B0DRPSF34T, B0DRPRN49L, B0DSG8LXX9, B0FMS9XQF7]  # Sapphire Pulse, Pure, ASUS Prime, Prime Evo
+        abroad:
+          - https://www.jacob.de/produkt/asus-prime-radeon-rx-9070-oc-edition-16-gb-gddr6-schwarz-100558291/
+          - https://www.arlt.com/Hardware/PC-Komponenten/Grafikkarten/Acer-Nitro-Radeon-RX-9070-OC-AMD-16GB-GDDR6-Grafikkarte.html
       - name: GeForce RTX 5070 12 Go
         offers:
           - https://www.alternate.fr/ZOTAC/GeForce-RTX-5070-Twin-Edge-OC-Carte-graphique/html/product/100125413
@@ -201,6 +253,10 @@ parts:
           - https://www.rueducommerce.fr/p/m25048605644.html  # Inno3D Twin X2
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_wgfx_pcie_puis_ref_est_in20027610.html  # Gigabyte Windforce
           - https://www.ldlc.com/fiche/PB00671172.html  # Gigabyte Windforce
+        amazon: [B0F8MZNF4W]  # Zotac Twin Edge OC
+        abroad:
+          - https://www.jacob.de/produkt/msi-geforce-rtx-5070-12g-ventus-2x-oc-12-gb-gddr7-schwarz-100558288/
+          - https://www.jacob.de/produkt/pny-geforce-rtx-5070-slim-oc-12-gb-gddr7-grafikkarte-100710032/
     dealabs:
       - {q: "RX 9070", must: ["9070"], exclude: ["9070 XT"]}
       - {q: "RTX 5070", must: ["5070"], exclude: ["5070 Ti"]}
@@ -214,6 +270,9 @@ parts:
           - https://www.rueducommerce.fr/p/m26019422067.html  # WD_Black SN7100
           - https://www.topachat.com/pages/detail2_cat_est_micro_puis_rubrique_est_w_ssd_puis_ref_est_in20024270.html  # Kingston NV3
           - https://www.ldlc.com/fiche/PB00630081.html  # Kingston NV3
+        amazon: [B0DBR3DZWG]  # Kingston NV3
+        abroad:
+          - https://www.jacob.de/produkte/kingston-nv3-snv3s-1000g-artnr-100502472.html  # Kingston NV3
     dealabs: {q: "SSD NVMe 1 To", must: ["SSD", "1 To"]}
 
 builds:
@@ -227,6 +286,21 @@ builds:
   - name: 120 fps
     title: 120 fps · 7800X3D + RX 9070/RTX 5070
     parts: [cpu_x3d, gpu_budget, ram, mobo, ssd_1to, case, cooler, psu]
+
+# page Étranger : marchands de l'UE qui livrent en France, comparés au meilleur prix France.
+# Prix comparé = prix livré en France : max(prix affiché, prix HT × 1,20) + livraison. La TVA
+# française (20 %) s'applique à une livraison en France ; on ne suppose jamais de baisse de TVA.
+abroad:
+  min_saving_eur: 10   # signalé « moins cher qu'en France » si l'économie, livraison comprise,
+  min_saving_pct: 3    # atteint ces deux seuils
+  shops:
+    # shipping: page = frais lus sur la fiche (Amazon voit le serveur en France) ; sinon forfait
+    # vers la France. shipping_fallback : si la fiche ne les donne pas (barème Amazon ≈ 4,49 € + 1,49 €/kg).
+    Amazon.de: {flag: "🇩🇪", vat: 19, shipping: page, shipping_fallback: 10}
+    Amazon.es: {flag: "🇪🇸", vat: 21, shipping: page, shipping_fallback: 10}
+    Amazon.it: {flag: "🇮🇹", vat: 22, shipping: page, shipping_fallback: 10}
+    Jacob: {flag: "🇩🇪", vat: 19, shipping: 16.99}   # jacob.de, forfait UE jusqu'à 30 kg
+    Arlt: {flag: "🇩🇪", vat: 19, shipping: 19.00}    # arlt.com, forfait France
 
 # PC montés de config proche, hors total : comparés à la config indiquée par « build »
 reference:

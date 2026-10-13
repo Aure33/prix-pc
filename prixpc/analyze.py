@@ -206,8 +206,12 @@ def analyze(cfg, runs, today, moment):
         refs.append({"name": p["name"], "build": p.get("build"), "best": best_offer([p], cur["rows"]),
                      "trend": trend(daily(runs, [p]), today)})
 
+    # les fiches étrangères ont leurs propres compteurs (page Étranger)
+    fr_urls = {u for spec in cfg["parts"].values() for p in spec["products"] for u in p["offers"]}
+    fr_urls |= {u for p in cfg.get("reference", []) for u in p["offers"]}
+    fr_rows = [r for u, r in cur["rows"].items() if u in fr_urls]
     failed = {}
-    for r in cur["rows"].values():
+    for r in fr_rows:
         if r["error"]:
             failed[r["merchant"]] = failed.get(r["merchant"], 0) + 1
     # fiche en erreur sur ses 3 derniers passages : probablement retirée par le marchand
@@ -223,7 +227,7 @@ def analyze(cfg, runs, today, moment):
         "today": today, "moment": moment, "history_days": len(days), "runs_count": len(runs),
         "prev_run_ts": runs[-2]["ts"] if len(runs) >= 2 else None,
         "parts": parts, "builds": builds, "refs": refs,
-        "fetched": len(cur["rows"]), "ok": sum(1 for r in cur["rows"].values() if not r["error"]),
+        "fetched": len(fr_rows), "ok": sum(1 for r in fr_rows if not r["error"]),
         "failed": failed, "dead": dead,
     }
 
